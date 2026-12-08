@@ -1,0 +1,3 @@
+[submodule "pt2-clone"]
+	path = pt2-clone
+	url = https://github.com/lapekale/pt2-clone.git

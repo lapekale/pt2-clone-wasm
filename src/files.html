@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Files</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="pt2-clone">
+<style>
+  /* Plain, dark, monospace. No dependencies, no build step. */
+  :root { --bg:#14161a; --panel:#1d2026; --line:#333842; --fg:#d7dae0;
+          --dim:#8a90a0; --acc:#5aa2ff; --danger:#ff6b6b; --sel:#24344d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+         display:flex; flex-direction:column;
+         min-height:100vh; min-height:100dvh; }
+  main { flex:1 1 auto; min-height:0; }
+  header { padding:12px 16px; border-bottom:1px solid var(--line);
+           display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  button, input[type=text] { background:var(--panel); color:var(--fg);
+    border:1px solid var(--line); border-radius:4px; padding:6px 10px;
+    font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.danger:hover { border-color:var(--danger); color:var(--danger); }
+  button:disabled { opacity:.45; cursor:default; }
+  #crumbs { padding:10px 16px; border-bottom:1px solid var(--line); }
+  #crumbs a { color:var(--acc); cursor:pointer; text-decoration:none; }
+  #crumbs a:hover { text-decoration:underline; }
+  #crumbs .sep { color:var(--dim); }
+  #drop { margin:12px 16px 0; border:2px dashed var(--line); border-radius:6px;
+          padding:18px; text-align:center; color:var(--dim); }
+  #drop.over { border-color:var(--acc); color:var(--acc); background:#16202e; }
+  table { width:calc(100% - 32px); margin:12px 16px; border-collapse:collapse; }
+  th, td { padding:6px 8px; text-align:left; border-bottom:1px solid var(--line);
+           white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:0; }
+  th { color:var(--dim); font-weight:normal; }
+  tr.dir td.name { color:var(--acc); }
+  tr.file td.name { cursor:pointer; }
+  tr:hover td { background:var(--sel); }
+  td.name { width:55%; }
+  td.size, td.date { width:15%; color:var(--dim); }
+  td.ops { width:15%; text-align:right; }
+  td.ops button { padding:2px 8px; margin-left:4px; }
+  #status { padding:10px 16px; color:var(--dim); border-top:1px solid var(--line); }
+  #status.err { color:var(--danger); }
+  /* Same footer as the augmented shell: 64px strip, black, grey
+     buttons, right side empty for Netlify's fixed badge. Sticky so it
+     stays at the bottom of the viewport while the file list scrolls. */
+  #foot {
+    flex:0 0 auto; height:64px;
+    padding:0 12px env(safe-area-inset-bottom, 0px);
+    display:flex; align-items:center; gap:8px; background:#000;
+    position:sticky; bottom:0;
+  }
+  #foot a {
+    color:#14141c; background:#a9a9b6; text-decoration:none;
+    font-family:"Courier New", Courier, monospace; font-weight:bold;
+    font-size:14px; padding:8px 14px; border-radius:2px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Files</h1>
+  <span style="flex:1"></span>
+  <button id="uploadBtn">Browse / Upload</button>
+  <button id="mkdirBtn">New folder</button>
+  <button id="refreshBtn">Refresh</button>
+</header>
+<main>
+<div id="crumbs"></div>
+<div id="drop">Drop files or folders here to upload them into this folder</div>
+<table>
+  <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
+  <tbody id="list"></tbody>
+</table>
+<div id="status">Loading…</div>
+<input type="file" id="fileInput" multiple hidden>
+</main>
+
+<script>
+'use strict';
+/* =========================================================================
+   CONFIG — the only part you change to drop this into another WASM program.
+   It must match the IDBFS mount that program uses:
+     DB_NAME   : IndexedDB database name. Emscripten's IDBFS names the
+                 database after the mount point (getDB(mount.mountpoint)),
+                 so for a mount at /schwember the database is "/schwember".
+     DB_VERSION: IDBFS database version (21 in emcc 7.x, see libidbfs.js).
+     STORE_NAME: the object store IDBFS uses ("FILE_DATA").
+     MOUNT     : the mount point; store keys are absolute paths below it,
+                 e.g. "/schwember/song.mod". Directories are stored as
+                 {timestamp, mode} and files as {timestamp, mode, contents}.
+   No Emscripten code is needed here — IDBFS is just same-origin IndexedDB.
+   ========================================================================= */
+const CONFIG = {
+  DB_NAME:    '/schwember',
+  DB_VERSION: 21,
+  STORE_NAME: 'FILE_DATA',
+  MOUNT:      '/schwember',
+};
+
+const S_IFMT  = 0o170000;   // stat mode type bits
+const S_IFDIR = 0o040000;
+const S_IFREG = 0o100000;
+const MODE_FILE = 0o100644; // 33188 — regular file, rw-r--r--
+const MODE_DIR  = 0o040755; // 16877 — directory, rwxr-xr-x
+
+let currentDir = CONFIG.MOUNT;   // absolute path, always under MOUNT
+let dbPromise = null;
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status');
+function setStatus(msg, isErr) {
+  statusEl.textContent = msg;
+  statusEl.classList.toggle('err', !!isErr);
+}
+function esc(s) {
+  return s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function fmtSize(n) {
+  if (n == null) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KiB';
+  return (n / (1024 * 1024)).toFixed(2) + ' MiB';
+}
+function fmtDate(d) {
+  if (!d) return '—';
+  const dt = d instanceof Date ? d : new Date(d);
+  return isNaN(dt) ? '—' : dt.toLocaleString();
+}
+function joinPath(dir, name) {
+  return (dir === '/' ? '' : dir) + '/' + name;
+}
+function parentPath(p) {
+  const i = p.lastIndexOf('/');
+  return i <= 0 ? '/' : p.slice(0, i);
+}
+function baseName(p) {
+  return p.slice(p.lastIndexOf('/') + 1);
+}
+
+/* --- IndexedDB plumbing (mirrors Emscripten libidbfs.js) --- */
+function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    let req;
+    try {
+      req = indexedDB.open(CONFIG.DB_NAME, CONFIG.DB_VERSION);
+    } catch (e) { reject(e); return; }
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      let store;
+      if (db.objectStoreNames.contains(CONFIG.STORE_NAME)) {
+        store = e.target.transaction.objectStore(CONFIG.STORE_NAME);
+      } else {
+        store = db.createObjectStore(CONFIG.STORE_NAME);
+      }
+      if (!store.indexNames.contains('timestamp')) {
+        store.createIndex('timestamp', 'timestamp', { unique: false });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = (e) => { e.preventDefault(); reject(req.error); };
+  });
+  return dbPromise;
+}
+function withStore(mode, fn) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction([CONFIG.STORE_NAME], mode);
+    const store = tx.objectStore(CONFIG.STORE_NAME);
+    let result;
+    try { result = fn(store); } catch (e) { reject(e); return; }
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = (e) => { e.preventDefault(); reject(tx.error); };
+    tx.onabort = (e) => { e.preventDefault(); reject(tx.error || new Error('transaction aborted')); };
+  }));
+}
+function getAllEntries() {
+  // Returns [{key, value}] for every entry in the store.
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction([CONFIG.STORE_NAME], 'readonly');
+    const store = tx.objectStore(CONFIG.STORE_NAME);
+    const keysReq = store.getAllKeys();
+    const valsReq = store.getAll();
+    let keys, vals;
+    keysReq.onsuccess = () => { keys = keysReq.result; if (vals !== undefined) resolve(zip(keys, vals)); };
+    valsReq.onsuccess = () => { vals = valsReq.result; if (keys !== undefined) resolve(zip(keys, vals)); };
+    keysReq.onerror = valsReq.onerror = (e) => { e.preventDefault(); reject(keysReq.error || valsReq.error); };
+    function zip(ks, vs) { return ks.map((k, i) => ({ key: k, value: vs[i] })); }
+  }));
+}
+function putEntry(key, value) {
+  return withStore('readwrite', (store) => store.put(value, key));
+}
+function deleteKey(key) {
+  return withStore('readwrite', (store) => store.delete(key));
+}
+
+/* --- Tree model built from flat store keys --- */
+async function listCurrentDir() {
+  const entries = await getAllEntries();
+  const prefix = currentDir === '/' ? '/' : currentDir + '/';
+  const seen = new Map(); // name -> {isDir, size, timestamp, key}
+  for (const { key, value } of entries) {
+    if (typeof key !== 'string' || !key.startsWith(CONFIG.MOUNT)) continue;
+    // Relative to the current directory.
+    if (!key.startsWith(prefix) || key === currentDir) continue;
+    const rest = key.slice(prefix.length);
+    if (!rest) continue;
+    const slash = rest.indexOf('/');
+    const name = slash === -1 ? rest : rest.slice(0, slash);
+    const isDirEntry = slash !== -1 || (value && (value.mode & S_IFMT) === S_IFDIR);
+    const existing = seen.get(name);
+    if (existing) {
+      // A directory entry plus files under it: keep it a directory.
+      if (isDirEntry) existing.isDir = true;
+      continue;
+    }
+    seen.set(name, {
+      name,
+      isDir: isDirEntry,
+      key: isDirEntry && slash !== -1 ? joinPath(currentDir, name) : key,
+      size: (!isDirEntry && value && value.contents) ? value.contents.byteLength : null,
+      timestamp: value ? value.timestamp : null,
+    });
+  }
+  return [...seen.values()].sort((a, b) =>
+    (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1));
+}
+
+async function refresh() {
+  setStatus('Loading…');
+  try {
+    const items = await listCurrentDir();
+    renderCrumbs();
+    renderList(items);
+    setStatus(`${items.length} item(s) in ${currentDir}.`);
+  } catch (e) {
+    setStatus('Error: ' + (e && e.message ? e.message : e), true);
+  }
+}
+
+function renderCrumbs() {
+  const parts = currentDir === '/' ? [] : currentDir.split('/').filter(Boolean);
+  let html = `<a data-path="${esc(CONFIG.MOUNT)}">${esc(CONFIG.MOUNT)}</a>`;
+  let path = CONFIG.MOUNT;
+  for (const part of parts.slice(CONFIG.MOUNT.split('/').filter(Boolean).length)) {
+    path = joinPath(path, part);
+    html += ` <span class="sep">/</span> <a data-path="${esc(path)}">${esc(part)}</a>`;
+  }
+  $('crumbs').innerHTML = html;
+  $('crumbs').querySelectorAll('a').forEach((a) => {
+    a.onclick = () => { currentDir = a.dataset.path; refresh(); };
+  });
+}
+
+function renderList(items) {
+  const tbody = $('list');
+  tbody.innerHTML = '';
+  // ".." row, unless already at the mount root.
+  if (currentDir !== CONFIG.MOUNT) {
+    const tr = document.createElement('tr');
+    tr.className = 'dir';
+    tr.innerHTML = `<td class="name">../</td><td></td><td></td><td></td>`;
+    tr.onclick = () => { currentDir = parentPath(currentDir); refresh(); };
+    tbody.appendChild(tr);
+  }
+  for (const item of items) {
+    const tr = document.createElement('tr');
+    tr.className = item.isDir ? 'dir' : 'file';
+    tr.innerHTML =
+      `<td class="name">${esc(item.name)}${item.isDir ? '/' : ''}</td>` +
+      `<td class="size">${item.isDir ? '—' : fmtSize(item.size)}</td>` +
+      `<td class="date">${fmtDate(item.timestamp)}</td>` +
+      `<td class="ops"></td>`;
+    const ops = tr.querySelector('.ops');
+    const renameBtn = document.createElement('button');
+    renameBtn.textContent = 'Rename';
+    renameBtn.onclick = (e) => { e.stopPropagation(); renameItem(item); };
+    const delBtn = document.createElement('button');
+    delBtn.textContent = 'Delete';
+    delBtn.className = 'danger';
+    delBtn.onclick = (e) => { e.stopPropagation(); deleteItem(item); };
+    ops.append(renameBtn, delBtn);
+    if (item.isDir) {
+      tr.onclick = () => { currentDir = item.key; refresh(); };
+    } else {
+      tr.onclick = () => downloadFile(item.key);
+      tr.title = 'Click to download';
+    }
+    tbody.appendChild(tr);
+  }
+  if (!items.length && currentDir === CONFIG.MOUNT) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td colspan="4" style="color:var(--dim)">Empty — upload a file or create a folder.</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+/* --- Operations --- */
+async function ensureDirEntry(dirPath) {
+  if (dirPath === CONFIG.MOUNT || dirPath === '/') return;
+  const entries = await getAllEntries();
+  const keys = new Set(entries.map((e) => e.key));
+  // Create missing ancestor directory entries, top-down.
+  const parts = dirPath.split('/').filter(Boolean);
+  let p = '';
+  for (const part of parts) {
+    p += '/' + part;
+    if (p.length <= CONFIG.MOUNT.length) continue; // mount root itself is not an entry
+    if (!keys.has(p)) {
+      await putEntry(p, { timestamp: new Date(), mode: MODE_DIR });
+      keys.add(p);
+    }
+  }
+}
+
+async function uploadFiles(fileList) {
+  // fileList: [{path (relative, '/'-separated), file: File|Blob}]
+  let n = 0;
+  for (const { path, file } of fileList) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const dir = parentPath(joinPath(currentDir, path));
+    await ensureDirEntry(dir);
+    await putEntry(joinPath(currentDir, path), {
+      timestamp: new Date(file.lastModified || Date.now()),
+      mode: MODE_FILE,
+      contents: buf,
+    });
+    n++;
+  }
+  setStatus(`Uploaded ${n} file(s).`);
+  await refresh();
+}
+
+async function downloadFile(key) {
+  try {
+    const entries = await getAllEntries();
+    const found = entries.find((e) => e.key === key);
+    if (!found || !found.value || !found.value.contents) {
+      setStatus('Cannot download: no file data for ' + key, true);
+      return;
+    }
+    const blob = new Blob([found.value.contents], { type: 'application/octet-stream' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = baseName(key);
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    setStatus('Downloading ' + baseName(key) + ' (' + fmtSize(found.value.contents.byteLength) + ').');
+  } catch (e) {
+    setStatus('Download failed: ' + (e && e.message ? e.message : e), true);
+  }
+}
+
+async function deleteItem(item) {
+  const label = item.isDir ? `folder "${item.name}" and everything in it` : `file "${item.name}"`;
+  if (!confirm(`Delete ${label}?`)) return;
+  try {
+    const entries = await getAllEntries();
+    const prefix = item.key + '/';
+    const doomed = entries.filter((e) => e.key === item.key || e.key.startsWith(prefix));
+    for (const { key } of doomed) await deleteKey(key);
+    setStatus(`Deleted ${doomed.length} entr${doomed.length === 1 ? 'y' : 'ies'}.`);
+    await refresh();
+  } catch (e) {
+    setStatus('Delete failed: ' + (e && e.message ? e.message : e), true);
+  }
+}
+
+async function renameItem(item) {
+  const next = prompt('Rename "' + item.name + '" to:', item.name);
+  if (!next || next === item.name || next.includes('/')) return;
+  try {
+    const entries = await getAllEntries();
+    const newKey = joinPath(parentPath(item.key), next);
+    const prefix = item.key + '/';
+    const affected = entries.filter((e) => e.key === item.key || e.key.startsWith(prefix));
+    // Directories: move the whole subtree, deepest paths first is unnecessary
+    // (keys are independent), but create parent dir entries first.
+    await ensureDirEntry(parentPath(newKey));
+    for (const { key, value } of affected) {
+      const nk = newKey + key.slice(item.key.length);
+      await putEntry(nk, value);
+    }
+    for (const { key } of affected) await deleteKey(key);
+    setStatus(`Renamed to "${next}".`);
+    await refresh();
+  } catch (e) {
+    setStatus('Rename failed: ' + (e && e.message ? e.message : e), true);
+  }
+}
+
+async function createFolder() {
+  const name = prompt('New folder name:');
+  if (!name || name.includes('/')) return;
+  try {
+    await ensureDirEntry(joinPath(currentDir, name));
+    setStatus(`Created folder "${name}".`);
+    await refresh();
+  } catch (e) {
+    setStatus('Could not create folder: ' + (e && e.message ? e.message : e), true);
+  }
+}
+
+/* --- Upload input + drag-and-drop --- */
+$('uploadBtn').onclick = () => $('fileInput').click();
+$('fileInput').addEventListener('change', async (e) => {
+  const files = [...e.target.files].map((f) => ({ path: f.name, file: f }));
+  if (files.length) await uploadFiles(files);
+  e.target.value = '';
+});
+$('mkdirBtn').onclick = createFolder;
+$('refreshBtn').onclick = refresh;
+
+const dropEl = $('drop');
+['dragenter', 'dragover'].forEach((ev) => dropEl.addEventListener(ev, (e) => {
+  e.preventDefault();
+  dropEl.classList.add('over');
+}));
+['dragleave', 'drop'].forEach((ev) => dropEl.addEventListener(ev, (e) => {
+  e.preventDefault();
+  dropEl.classList.remove('over');
+}));
+dropEl.addEventListener('drop', async (e) => {
+  const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file');
+  const collected = [];
+  // webkitGetAsEntry lets whole folders be dropped; fall back to plain files.
+  const walk = (entry, prefix) => new Promise((resolve) => {
+    if (entry.isFile) {
+      entry.file((f) => { collected.push({ path: prefix + f.name, file: f }); resolve(); });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const readBatch = () => reader.readEntries(async (children) => {
+        if (!children.length) { resolve(); return; }
+        for (const child of children) await walk(child, prefix + entry.name + '/');
+        readBatch();
+      });
+      readBatch();
+    } else resolve();
+  });
+  for (const item of items) {
+    const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+    if (entry) await walk(entry, '');
+    else if (item.getAsFile()) collected.push({ path: item.getAsFile().name, file: item.getAsFile() });
+  }
+  if (collected.length) await uploadFiles(collected);
+});
+
+refresh();
+</script>
+<script>
+/* PWA: same service worker as the tracker, so this page works offline too. */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function (e) {
+      console.warn('pt2-clone: service worker registration failed: ' + e);
+    });
+  });
+}
+</script>
+<footer id="foot"><a href="pt2-clone.html">Tracker</a><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a></footer>
+</body>
+</html>

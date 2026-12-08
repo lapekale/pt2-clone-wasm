@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en-us">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<!--
+  pt2-clone — web shell (the only shell)
+  ======================================
+  The tracker as WebAssembly (pt2-clone.js/.wasm/.data, IDBFS at
+  /schwember), with optional OctaMEDIC-style touch bars in the
+  left/right margins: split piano keyboard, SPACE/ESC/DEL/BCS/TAB/
+  arrows/RET, UNDO/REDO and an octagonal joystick. The footer checkbox
+  "Show touch controls" toggles the bars (remembered in localStorage);
+  with the bars off the tracker fills the whole screen.
+
+  How input reaches pt2 (no C changes):
+  - Keys: one synthetic KeyboardEvent (keydown on press, keyup on
+    release) dispatched on the canvas with bubbles:true, so it travels
+    canvas -> document -> window and hits whichever target Emscripten's
+    SDL2 listens on, exactly once. `key`, `code`, `keyCode` and `which`
+    are all set; SDL2 maps `code` (e.g. KeyQ, Digit2, Space) to its
+    scancode, and pt2's keyToNote() turns the note keys into notes.
+  - Piano keys are the two 12-key octaves q2w3er / 5t6y7u / zsxdcv /
+    gbh njm (higher notes higher on screen), same split as OctaMEDIC.
+  - UNDO/REDO: pt2 has NO Ctrl+Z undo and NO redo. Its undo is
+    Ctrl+U (undoLastChange: swaps the current pattern with the
+    single-level undo buffer — pressing it again redoes). Ctrl+Z in
+    pt2 means something else entirely ("EFX RESTORED": resets tempo/
+    speed/effects), so it is deliberately NOT used. Both buttons send
+    Ctrl+U.
+  - Keys are momentary: keydown on press, keyup after 100 ms at the
+    latest (or on release). pt2 repeats a held key after 17 frames,
+    so a plain touch tap used to issue a bunch of keystrokes.
+  - Mouse: the web defaults run pt2 with HWMOUSE=FALSE, so pt2 draws
+    its own software pointer sprite inside the tracker window — the
+    same bitmap as the hardware cursor, in the mode colour (grey idle,
+    yellow play, blue edit, purple/green messages, red error). It
+    follows the tracker's own mouse position, so both the real mouse
+    and the joystick trackpad move it, with its colours intact. The
+    shell draws no pointer of its own.
+  - Layout: tracker ratio (320/255) vs screen ratio decides where the
+    controls go — screen wider than the tracker: tracker full height,
+    controls sideways; screen narrower: tracker full width, controls
+    below. The controls just fill the remaining space; nothing else
+    is in the layout.
+  - Joystick: keeps a virtual pointer in pt2's 320x255 logical space
+    and, while held, moves it once per animation frame with the
+    OctaMEDIC curve (deflection eased toward the touch, lerp 0.35;
+    speed = magnitude^3 * 6.0 logical px/frame, sub-pixel carry kept
+    between frames), dispatching synthetic mousemove on the canvas at
+    the matching client coords. A tap (<300 ms, travel < 0.25x stick
+    radius) dispatches mousedown+mouseup at the pointer = click.
+    Real mouse moves over the canvas update the virtual pointer too,
+    so the stick never yanks it back.
+  - F1/F2 (octave low/high) and Right Cmd / Right Opt (play song /
+    play pattern) are NOT on the overlay — the screenshot has no
+    buttons for them; a real keyboard still works.
+  - Tapping any overlay control focuses the canvas first, so a
+    attached physical keyboard keeps working too.
+
+  Open: serve www/ over HTTP (make serve) and open
+  http://localhost:8000/pt2-clone.html
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="pt2-clone">
+<title>pt2-clone — web</title>
+<style>
+  :root { --control-gap: 6px; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: #000; color: #d0d0d0;
+    font-family: Verdana, Geneva, sans-serif;
+    overflow: hidden; overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    display: flex; flex-direction: column; height: 100dvh;
+  }
+  #app {
+    flex: 1 1 auto; min-height: 0; width: 100vw;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+             0px env(safe-area-inset-left, 0px);
+    display: grid; grid-template-columns: 1fr auto 1fr;
+    gap: 0; background: #000;
+  }
+  /* Match the divider between the side controls and tracker to the
+     keyboard's own column gap. */
+  #app:not(.narrow) { column-gap: var(--control-gap); }
+  /* Footer strip at the very bottom. Its right side stays empty on
+     purpose: Netlify injects a fixed "Powered by Netlify" badge at the
+     bottom-right of the page, and the footer reserves that corner for
+     it so the badge never covers the tracker or the joystick. On
+     localhost there is no badge, but the footer still stays — the
+     Files and GitHub links and the touch-controls checkbox live here.
+     It wraps on narrow screens so all three fit. */
+  #foot {
+    flex: 0 0 auto; min-height: 64px;
+    padding: 0 12px env(safe-area-inset-bottom, 0px);
+    display: flex; align-items: center; gap: var(--control-gap); background: #000;
+    flex-wrap: wrap;
+  }
+  #foot a {
+    color: #14141c; background: #a9a9b6; text-decoration: none;
+    font-family: "Courier New", Courier, monospace; font-weight: bold;
+    font-size: 14px; padding: 0 14px; height: 36px; line-height: 1;
+    display: flex; align-items: center; border-radius: 2px;
+  }
+  #foot label {
+    color: #14141c; background: #a9a9b6;
+    font-family: "Courier New", Courier, monospace; font-weight: bold;
+    font-size: 14px; padding: 0 14px; height: 36px; line-height: 1;
+    box-sizing: border-box; border-radius: 2px;
+    display: flex; align-items: center; gap: 6px; cursor: pointer;
+    white-space: nowrap;
+  }
+  #foot label input { accent-color: #14141c; }
+  /* centre column: the tracker screen */
+  #stage { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; position: relative; }
+  canvas#canvas {
+    display: block; background: #000; border: 0 none; outline: none;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    touch-action: none; cursor: none;
+  }
+  /* No shell-drawn pointer: with HWMOUSE=FALSE (web defaults) pt2 draws
+     its own software pointer sprite inside the tracker window — the
+     same bitmap as the hardware cursor, in the mode colour (grey idle,
+     yellow play, blue edit, purple/green messages, red error). It
+     follows the tracker's own mouse position, so both the real mouse
+     and the joystick trackpad move it. The canvas hides the OS cursor
+     (pt2 does the same with SDL_ShowCursor(FALSE)) so there is only
+     the one native pointer. */
+  /* transient status toast over the canvas; never eats input */
+  #toast {
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
+    max-width: 92%; padding: 4px 10px; border-radius: 4px;
+    background: rgba(0,0,0,0.72); color: #c8c8c8;
+    font: 12px/1.4 monospace; text-align: center; pointer-events: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: opacity 0.6s; z-index: 5;
+  }
+  #toast.hidden { opacity: 0; }
+  /* side bars */
+  .bar {
+    display: flex; flex-direction: column; gap: var(--control-gap); padding: 6px;
+    min-width: 0; min-height: 0; background: #000;
+  }
+  .piano { flex: 60 60 0%; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(6, 1fr); gap: var(--control-gap); min-height: 0; }
+  .btnrow { flex: 10 10 0%; display: grid; gap: var(--control-gap); min-height: 0; }
+  .btnrow.c3 { grid-template-columns: repeat(3, 1fr); }
+  .btnrow.c2 { grid-template-columns: repeat(2, 1fr); }
+  .btnrow.c1 { grid-template-columns: 1fr; }
+  .key, .btn {
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Courier New", Courier, monospace; font-weight: bold;
+    border: 0; border-radius: 2px; padding: 0; margin: 0; cursor: pointer;
+    touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  .key.white { background: #c9c9d2; color: #14141c; }
+  .key.black { background: #6e6e7c; color: #ececf2; }
+  .key.fill  { background: #a9a9b6; color: #14141c; }
+  .btn       { background: #a9a9b6; color: #14141c; }
+  .key.pressed, .btn.pressed { filter: brightness(1.45) saturate(0.7); }
+  .key.pressed.black, .btn.pressed { filter: brightness(1.6); }
+  /* D-pad arrows are inline SVG, not font glyphs: Courier's arrow
+     glyphs are thin single-stroke lines and bold barely thickens
+     them, so they looked skinny next to the bold labels. A filled
+     SVG arrow in currentColor is chunky at any size and scales with
+     the button's computed font-size (em), like the text labels. */
+  .btn svg.arr { width: 1.4em; height: 1.4em; fill: currentColor; display: block; }
+  .arr-down { transform: rotate(180deg); }
+  .arr-left { transform: rotate(-90deg); }
+  .arr-right { transform: rotate(90deg); }
+  /* joystick zone (right bar bottom) */
+  #stick-zone { flex: 30 30 0%; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; }
+  #stick {
+    position: relative; background: #6e6e7c;
+    clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
+    touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  #knob {
+    position: absolute; left: 50%; top: 50%; width: 35%; height: 35%;
+    background: #dcdce4;
+    clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
+    transform: translate(-50%, -50%); pointer-events: none;
+  }
+  /* below mode: canvas on top, bars below filling the rest */
+  #app.narrow { display: flex; flex-direction: column; }
+  #app.narrow #stage { flex: 0 0 auto; order: -1; }
+  #app.narrow #bars { flex: 1 1 auto; display: flex; min-height: 0; }
+  #app.narrow #bars { gap: var(--control-gap); }
+  #app.narrow #bars2 { display: none; }
+  #app.narrow .bar { flex: 1 1 0%; }
+  #app.narrow #bar-left { padding-right: 0; }
+  #app.narrow #bar-right { padding-left: 0; }
+  #bars { display: contents; }
+  /* bars2 is a plain wrapper in the DOM only: like #bars it must be
+     display:contents in wide mode, otherwise the right bar is nested
+     one level deeper than the left bar, the grid cannot stretch it to
+     full height, and the piano (flex-basis 0%) and stick zone collapse.
+     In narrow mode #app.narrow #bars2 { display:none } below wins on
+     specificity, so the right bar still moves into the #bars row. */
+  #bars2 { display: contents; }
+  /* Balance the left bar's extra row gaps so Space and Undo/Redo share
+     the same top and bottom borders. */
+  #app:not(.narrow) #bar-left { padding-right: 0; }
+  #app:not(.narrow) #bar-right { padding-left: 0; }
+  #bar-right #stick-zone { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bars">
+    <div class="bar" id="bar-left">
+      <div class="piano" id="piano-left"></div>
+      <div class="btnrow c1"><button class="btn" data-key="SPACE">SPACE</button></div>
+      <div class="btnrow c3">
+        <button class="btn" data-key="ESC">ESC</button>
+        <button class="btn" data-key="DEL">DEL</button>
+        <button class="btn" data-key="BCS">BCS</button>
+      </div>
+      <div class="btnrow c3">
+        <button class="btn" data-key="TAB">TAB</button>
+        <button class="btn" data-key="UP" aria-label="Up"><svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L22 12 H15 V22 H9 V12 H2 Z"/></svg></button>
+        <button class="btn" data-key="RET">RET</button>
+      </div>
+      <div class="btnrow c3">
+        <button class="btn" data-key="LEFT" aria-label="Left"><svg class="arr arr-left" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L22 12 H15 V22 H9 V12 H2 Z"/></svg></button>
+        <button class="btn" data-key="DOWN" aria-label="Down"><svg class="arr arr-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L22 12 H15 V22 H9 V12 H2 Z"/></svg></button>
+        <button class="btn" data-key="RIGHT" aria-label="Right"><svg class="arr arr-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L22 12 H15 V22 H9 V12 H2 Z"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    <div id="toast">Downloading&hellip;</div>
+  </div>
+  <div id="bars2">
+    <div class="bar" id="bar-right">
+      <div class="piano" id="piano-right"></div>
+      <div class="btnrow c2">
+        <button class="btn" data-key="UNDO">UNDO</button>
+        <button class="btn" data-key="REDO">REDO</button>
+      </div>
+      <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
+    </div>
+  </div>
+</div>
+<footer id="foot"><a href="files.html">Files</a><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><label><input type="checkbox" id="showTouch"> Show touch controls</label></footer>
+
+<script type="text/javascript">
+'use strict';
+var canvas = document.getElementById('canvas');
+var toast = document.getElementById('toast');
+var stickEl = document.getElementById('stick');
+var knobEl = document.getElementById('knob');
+
+/* ---- pt2 logical screen size (SCREEN_W/SCREEN_H in pt2_header.h) ---- */
+var PT2_W = 320, PT2_H = 255;
+
+/* ---- key table: label -> DOM key event fields -------------------------
+   code/keyCode are what Emscripten's SDL2 maps to SDL scancodes;
+   keyToNote() in pt2_edit.c maps the note-key scancodes to notes. */
+var KEYMAP = {
+  '1': { key: '1', code: 'Digit1', keyCode: 49 }, '2': { key: '2', code: 'Digit2', keyCode: 50 },
+  '3': { key: '3', code: 'Digit3', keyCode: 51 }, '4': { key: '4', code: 'Digit4', keyCode: 52 },
+  '5': { key: '5', code: 'Digit5', keyCode: 53 }, '6': { key: '6', code: 'Digit6', keyCode: 54 },
+  '7': { key: '7', code: 'Digit7', keyCode: 55 }, '8': { key: '8', code: 'Digit8', keyCode: 56 },
+  '9': { key: '9', code: 'Digit9', keyCode: 57 }, '0': { key: '0', code: 'Digit0', keyCode: 48 },
+  'SPACE': { key: ' ', code: 'Space', keyCode: 32 },
+  'ESC': { key: 'Escape', code: 'Escape', keyCode: 27 },
+  'DEL': { key: 'Delete', code: 'Delete', keyCode: 46 },
+  'BCS': { key: 'Backspace', code: 'Backspace', keyCode: 8 },
+  'TAB': { key: 'Tab', code: 'Tab', keyCode: 9 },
+  'RET': { key: 'Enter', code: 'Enter', keyCode: 13 },
+  'UP': { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+  'DOWN': { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+  'LEFT': { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
+  'RIGHT': { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+  /* pt2 undo is Ctrl+U (undoLastChange); REDO is the same toggle. */
+  'UNDO': { key: 'u', code: 'KeyU', keyCode: 85, ctrl: true },
+  'REDO': { key: 'u', code: 'KeyU', keyCode: 85, ctrl: true }
+};
+'abcdefghijklmnopqrstuvwxyz'.split('').forEach(function (ch) {
+  KEYMAP[ch.toUpperCase()] = {
+    key: ch, code: 'Key' + ch.toUpperCase(), keyCode: ch.toUpperCase().charCodeAt(0)
+  };
+});
+
+/* piano split, same rows as OctaMEDIC ios_overlay.rs; higher notes higher */
+var LEFT_KEYS = [
+  ['1', '4', '8'], ['I', 'F', 'K'], ['5', 'T', '6'],
+  ['Q', '2', 'W'], ['G', 'B', 'H'], ['Z', 'S', 'X']
+];
+var RIGHT_KEYS = [
+  ['9', '0', 'A'], ['L', 'O', 'P'], ['Y', '7', 'U'],
+  ['3', 'E', 'R'], ['N', 'J', 'M'], ['D', 'C', 'V']
+];
+/* black keys (dark) vs white keys (light) in pt2's two piano rows:
+   lower row ZSXDCVGBHNJM (notes 0-11) and upper row Q2W3ER5T6Y7U
+   (notes 12-23), per scancode2NoteLo/Hi in pt2_edit.c.
+   NOTE: I is NOT a piano key in pt2, even though OctaMEDIC colours it
+   white as the C above the top octave. In pt2 I is a plain command key
+   (Alt+I toggles auto-insert, Ctrl+I pastes the block buffer); the
+   Lo table's extra I->24 entry sits outside both piano rows and is
+   invalid (-2) in the high octave. So I stays plain fill grey here,
+   like the other non-piano keys (1/4/8, F, K, 9/0/A, L/O/P). */
+var BLACK = { '2': 1, '3': 1, '5': 1, '6': 1, '7': 1, 'S': 1, 'D': 1, 'G': 1, 'H': 1, 'J': 1 };
+var WHITE = { 'Q': 1, 'W': 1, 'E': 1, 'R': 1, 'T': 1, 'Y': 1, 'U': 1, 'Z': 1, 'X': 1, 'C': 1, 'V': 1, 'B': 1, 'N': 1, 'M': 1 };
+
+function buildPiano(el, rows) {
+  rows.forEach(function (row) {
+    row.forEach(function (label) {
+      var b = document.createElement('button');
+      b.className = 'key ' + (BLACK[label] ? 'black' : WHITE[label] ? 'white' : 'fill');
+      b.textContent = label;
+      b.dataset.key = label;
+      el.appendChild(b);
+    });
+  });
+}
+buildPiano(document.getElementById('piano-left'), LEFT_KEYS);
+buildPiano(document.getElementById('piano-right'), RIGHT_KEYS);
+
+/* ---- synthetic key injection ------------------------------------------
+   One dispatch on the canvas, bubbles:true: it passes canvas -> document
+   -> window, so it reaches SDL2 whichever of those it listens on, and
+   only once (dispatching on several targets would double-toggle keys
+   like SPACE). */
+var heldKeys = {}; /* pointerId -> {spec, el, timer, released} */
+/* pt2 has its own key repeat (KEYB_REPEAT_DELAY 17 frames in
+   pt2_keyboard.c): a key held down re-fires. A touch tap easily lasts
+   long enough for that, so every tap issued a bunch of keystrokes.
+   Overlay presses are therefore momentary: keydown now, keyup after
+   100 ms at the latest (or on pointer-up if that comes first), well
+   under the repeat delay, so one tap is exactly one keystroke. */
+var KEY_TAP_MS = 100;
+function sendKeyEvent(type, spec) {
+  var init = {
+    key: spec.key, code: spec.code, keyCode: spec.keyCode, which: spec.keyCode,
+    bubbles: true, cancelable: true,
+    ctrlKey: !!spec.ctrl, shiftKey: !!spec.shift, altKey: !!spec.alt, metaKey: false
+  };
+  var ev = new KeyboardEvent(type, init);
+  /* keyCode/which are not part of KeyboardEventInit in the spec and
+     Chrome may leave them 0 from the constructor alone, while
+     Emscripten passes both keyCode and code to SDL. Force them on the
+     event object so a piano key is never silently a 0-keyCode press. */
+  try { Object.defineProperty(ev, 'keyCode', { value: spec.keyCode }); } catch (e) {}
+  try { Object.defineProperty(ev, 'which', { value: spec.keyCode }); } catch (e) {}
+  canvas.dispatchEvent(ev);
+}
+function keyDown(spec) { sendKeyEvent('keydown', spec); }
+function keyUp(spec) { sendKeyEvent('keyup', spec); }
+function focusCanvas() {
+  try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); }
+}
+
+document.querySelectorAll('.key, .btn').forEach(function (el) {
+  var spec = KEYMAP[el.dataset.key];
+  if (!spec) return;
+  el.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    focusCanvas();
+    if (heldKeys[e.pointerId]) return;
+    var pid = e.pointerId;
+    var held = { spec: spec, el: el, released: false, timer: 0 };
+    held.timer = setTimeout(function () {
+      if (heldKeys[pid] === held && !held.released) {
+        held.released = true;
+        keyUp(spec);
+      }
+    }, KEY_TAP_MS);
+    heldKeys[pid] = held;
+    el.classList.add('pressed');
+    try { el.setPointerCapture(pid); } catch (err) {}
+    keyDown(spec);
+  });
+  function release(e) {
+    var held = heldKeys[e.pointerId];
+    if (!held) return;
+    clearTimeout(held.timer);
+    delete heldKeys[e.pointerId];
+    held.el.classList.remove('pressed');
+    if (!held.released) keyUp(held.spec);
+  }
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', release);
+  el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+});
+
+/* ---- joystick ----------------------------------------------------------
+   Virtual pointer in pt2 logical coords; OctaMEDIC stick curve:
+   deflection eased toward the touch (lerp 0.35), speed =
+   magnitude^3 * 6.0 px/frame, sub-pixel carry between frames.
+   Cubic, not squared: near the centre the pointer crawls for fine
+   positioning, at the edges it is just as fast as before. */
+var STICK_SPEED = 6.0, STICK_LERP = 0.35;
+var TAP_MAX_MS = 300, TAP_MAX_TRAVEL = 0.25;
+var cursor = { x: PT2_W / 2, y: PT2_H / 2 }; /* virtual pt2 pointer */
+var stick = null;   /* {pointerId, startX, startY, startT, maxTravel} */
+var smoothed = [0, 0], carry = [0, 0], rafId = 0;
+
+function canvasRect() { return canvas.getBoundingClientRect(); }
+/* logical pt2 coords -> client coords on the canvas (render fills it) */
+function logicalToClient(x, y) {
+  var r = canvasRect();
+  return { x: r.left + (x / PT2_W) * r.width, y: r.top + (y / PT2_H) * r.height };
+}
+function clientToLogical(cx, cy) {
+  var r = canvasRect();
+  return {
+    x: Math.max(0, Math.min(PT2_W - 1, (cx - r.left) / r.width * PT2_W)),
+    y: Math.max(0, Math.min(PT2_H - 1, (cy - r.top) / r.height * PT2_H))
+  };
+}
+/* keep the virtual pointer in sync with a real mouse over the canvas.
+   pt2 draws its own pointer sprite at its mouse position, so the
+   native pointer follows the real mouse here just as it follows the
+   joystick (both go through the tracker's mouse position). */
+canvas.addEventListener('mousemove', function (e) {
+  var p = clientToLogical(e.clientX, e.clientY);
+  cursor.x = p.x; cursor.y = p.y;
+});
+function dispatchMouse(type, button) {
+  var c = logicalToClient(cursor.x, cursor.y);
+  var init = {
+    clientX: c.x, clientY: c.y, button: button || 0, buttons: type === 'mousedown' ? 1 : 0,
+    bubbles: true, cancelable: true
+  };
+  canvas.dispatchEvent(new MouseEvent(type, init));
+  try { canvas.dispatchEvent(new PointerEvent(type === 'mousemove' ? 'pointermove' : type === 'mousedown' ? 'pointerdown' : 'pointerup', init)); } catch (e) {}
+}
+function stickDeflection(cx, cy) {
+  var r = stickEl.getBoundingClientRect();
+  var rad = r.width / 2;
+  var dx = (cx - (r.left + rad)) / rad, dy = (cy - (r.top + rad)) / rad;
+  var len = Math.hypot(dx, dy);
+  if (len > 1) { dx /= len; dy /= len; }
+  return [dx, dy];
+}
+function stickStep() {
+  if (!stick) { rafId = 0; return; }
+  var target = stick.deflection;
+  smoothed[0] += (target[0] - smoothed[0]) * STICK_LERP;
+  smoothed[1] += (target[1] - smoothed[1]) * STICK_LERP;
+  var mag = Math.hypot(smoothed[0], smoothed[1]);
+  var step = [0, 0];
+  if (mag >= 0.01) {
+    var speed = mag * mag * mag * STICK_SPEED;
+    step = [smoothed[0] / mag * speed, smoothed[1] / mag * speed];
+  }
+  var total = [step[0] + carry[0], step[1] + carry[1]];
+  var whole = [Math.trunc(total[0]), Math.trunc(total[1])];
+  carry = [total[0] - whole[0], total[1] - whole[1]];
+  if (whole[0] !== 0 || whole[1] !== 0) {
+    cursor.x = Math.max(0, Math.min(PT2_W - 1, cursor.x + whole[0]));
+    cursor.y = Math.max(0, Math.min(PT2_H - 1, cursor.y + whole[1]));
+    dispatchMouse('mousemove');
+  }
+  var rad = stickEl.getBoundingClientRect().width / 2;
+  knobEl.style.transform = 'translate(-50%, -50%) translate(' +
+    (stick.deflection[0] * rad * 0.6) + 'px,' + (stick.deflection[1] * rad * 0.6) + 'px)';
+  rafId = requestAnimationFrame(stickStep);
+}
+stickEl.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  focusCanvas();
+  if (stick) return;
+  stick = {
+    pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+    startT: performance.now(), maxTravel: 0, deflection: stickDeflection(e.clientX, e.clientY)
+  };
+  smoothed = [0, 0]; carry = [0, 0];
+  try { stickEl.setPointerCapture(e.pointerId); } catch (err) {}
+  /* sync pt2's pointer to the virtual cursor right away, so the
+     position is already correct if this touch ends as a tap */
+  dispatchMouse('mousemove');
+  if (!rafId) rafId = requestAnimationFrame(stickStep);
+});
+stickEl.addEventListener('pointermove', function (e) {
+  if (!stick || e.pointerId !== stick.pointerId) return;
+  stick.deflection = stickDeflection(e.clientX, e.clientY);
+  stick.maxTravel = Math.max(stick.maxTravel,
+    Math.hypot(e.clientX - stick.startX, e.clientY - stick.startY));
+});
+function stickEnd(e) {
+  if (!stick || e.pointerId !== stick.pointerId) return;
+  var s = stick; stick = null;
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  smoothed = [0, 0]; carry = [0, 0];
+  knobEl.style.transform = 'translate(-50%, -50%)';
+  var rad = stickEl.getBoundingClientRect().width / 2;
+  var tapped = (performance.now() - s.startT) < TAP_MAX_MS && s.maxTravel < rad * TAP_MAX_TRAVEL;
+  if (tapped) { /* tap-to-click at the pointer's current position.
+     pt2 reads its mouse position once per frame BEFORE it polls the
+     click (readMouseXY then handleInput in the main loop), so a click
+     with no mousemove before it is read at (0,0) — pt2's quit corner
+     ("REALLY QUIT ?"). Sync the position first and let a few frames
+     pass before clicking, so the click lands where the arrow is. */
+    dispatchMouse('mousemove');
+    setTimeout(function () {
+      dispatchMouse('mousedown', 0);
+      dispatchMouse('mouseup', 0);
+      dispatchMouse('click', 0);
+    }, 50);
+  }
+}
+stickEl.addEventListener('pointerup', stickEnd);
+stickEl.addEventListener('pointercancel', stickEnd);
+stickEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+/* ---- layout: tracker ratio vs screen ratio decides placement --------
+   It is NOT about portrait vs landscape of the screen. Compare the
+   tracker ratio (320/255) with the screen ratio (width/height):
+   - screen ratio > tracker ratio: the tracker takes FULL HEIGHT and
+     the controls go sideways, filling the remaining width on the
+     left and right (grid 1fr auto 1fr, equal sides).
+   - screen ratio <= tracker ratio: the tracker takes FULL WIDTH and
+     the two controls go below it, filling the remaining height.
+   Either way the controls just fill whatever space is left; there is
+   no other element in the layout. The old code decided from the
+   window's own w>h and from leftover side width, so a landscape
+   window only slightly wider than the tracker fell back to stacked. */
+var app = document.getElementById('app');
+var stage = document.getElementById('stage');
+/* ---- touch-controls toggle -------------------------------------------
+   One shell only: the footer checkbox shows/hides the touch bars,
+   remembered in localStorage (default on). Toggling just re-runs the
+   layout; the tracker keeps running. */
+var showTouch = true;
+try { showTouch = localStorage.getItem('pt2-show-touch') !== '0'; } catch (e) {}
+var touchCheckbox = document.getElementById('showTouch');
+function applyTouchVisibility() {
+  var bars = document.getElementById('bars');
+  var bars2 = document.getElementById('bars2');
+  bars.style.display = showTouch ? '' : 'none';
+  bars2.style.display = showTouch ? '' : 'none';
+  fitLayout();
+}
+if (touchCheckbox) {
+  touchCheckbox.checked = showTouch;
+  touchCheckbox.addEventListener('change', function () {
+    showTouch = touchCheckbox.checked;
+    try { localStorage.setItem('pt2-show-touch', showTouch ? '1' : '0'); } catch (e) {}
+    applyTouchVisibility();
+  });
+}
+function fitLayout() {
+  var bars2 = document.getElementById('bars2');
+  /* bars2 is display:contents in sides mode (see CSS), so the right bar
+     is a direct grid child like the left one; in below mode the two bars
+     must sit side by side below the canvas, so move nodes as needed */
+  var cs = getComputedStyle(app);
+  var aw = app.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  var ah = app.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (!showTouch) {
+    /* touch controls off: the tracker fills the whole app area */
+    app.classList.remove('narrow');
+    app.style.gridTemplateColumns = '1fr';
+    var s = Math.min(aw / PT2_W, ah / PT2_H);
+    canvas.style.width = Math.floor(PT2_W * s) + 'px';
+    canvas.style.height = Math.floor(PT2_H * s) + 'px';
+    return;
+  }
+  app.style.gridTemplateColumns = '';
+  var sides = (aw / ah) > (PT2_W / PT2_H);
+  app.classList.toggle('narrow', !sides);
+  if (!sides) {
+    /* below: tracker full width, controls fill the rest below */
+    var bars = document.getElementById('bars');
+    var barR = document.getElementById('bar-right');
+    if (barR.parentNode !== bars) bars.appendChild(barR);
+    var w = aw, h = w * PT2_H / PT2_W;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    sizeStick();
+  } else {
+    /* sides: tracker full height, controls fill the rest on the sides */
+    var bars = document.getElementById('bars');
+    var barR = document.getElementById('bar-right');
+    if (barR.parentNode !== bars2) bars2.appendChild(barR);
+    var h = ah, w = h * PT2_W / PT2_H;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    sizeStick();
+  }
+  sizeFonts();
+}
+function sizeStick() {
+  var zone = document.getElementById('stick-zone');
+  var s = Math.max(48, Math.min(zone.clientWidth, zone.clientHeight) - 8);
+  stickEl.style.width = s + 'px'; stickEl.style.height = s + 'px';
+}
+function sizeFonts() {
+  /* label size follows key height so it works at any window size */
+  var key = document.querySelector('.piano .key');
+  if (!key) return;
+  var kh = key.getBoundingClientRect().height;
+  var fs = Math.max(10, Math.min(30, Math.floor(kh * 0.42)));
+  document.querySelectorAll('.key, .btn').forEach(function (el) {
+    el.style.fontSize = fs + 'px';
+  });
+  var undo = document.querySelector('.btn[data-key="UNDO"]');
+  if (undo) {
+    var bw = undo.getBoundingClientRect().width;
+    if (bw < 90) {
+      document.querySelectorAll('.btnrow.c2 .btn').forEach(function (el) {
+        el.style.fontSize = Math.max(9, Math.floor(fs * 0.7)) + 'px';
+      });
+    }
+  }
+}
+window.addEventListener('resize', fitLayout);
+window.addEventListener('orientationchange', function () { setTimeout(fitLayout, 60); });
+applyTouchVisibility();
+
+/* ---- Emscripten Module (same as shell.html) --------------------------- */
+var statusElement = toast;
+var Module = {
+  print: (function () {
+    return function (text) {
+      if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(' ');
+      console.log(text);
+    };
+  })(),
+  canvas: (function () { return canvas; })(),
+  setStatus: function (text) {
+    if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
+    if (text === Module.setStatus.last.text) return;
+    var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+    var now = Date.now();
+    if (m && now - Module.setStatus.last.time < 30) return;
+    Module.setStatus.last.time = now;
+    Module.setStatus.last.text = text;
+    if (m) text = m[1];
+    statusElement.textContent = text;
+    statusElement.classList.remove('hidden');
+    if (text === 'All downloads complete.') {
+      setTimeout(function () { statusElement.classList.add('hidden'); }, 1200);
+    }
+  },
+  totalDependencies: 0,
+  monitorRunDependencies: function (left) {
+    this.totalDependencies = Math.max(this.totalDependencies, left);
+    Module.setStatus(left ? 'Preparing... (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')' : 'All downloads complete.');
+  },
+    // NOTE: the IDBFS mount at /schwember happens here in preRun, not in
+    // the C shim: --wrap=main does not work in emcc 7.0.3 (the wrapper
+    // is dead-code eliminated and never linked), and an EM_ASYNC_JS
+    // mount from a C constructor suspends and never resumes (tested
+    // 2026-12-07). preRun with a run dependency is the supported
+    // pattern: run() awaits the dependency before initRuntime/main, so
+    // the populate sync completes before main starts. FS and IDBFS are
+    // visible from page JS in this build (verified live: typeof FS and
+    // typeof IDBFS are both 'object'), and FS.staticInit() runs at
+    // script evaluation, before preRun, so FS.mkdir/FS.mount work here.
+    // Seeding and chdir happen in onRuntimeInitialized below (after the
+    // preloaded /defaults file has arrived — the datafile dependency is
+    // awaited before initRuntime — and after the populate sync above),
+    // so a saved protracker.ini in IndexedDB is never clobbered by the
+    // defaults, and main() starts with cwd already /schwember.
+    //
+    // This build's main() is a blocking while loop that never returns
+    // (it runs under Asyncify and yields once per frame), so postRun
+    // never fires — all setup lives here in preRun instead.
+    preRun: [function() {
+      // Mount the persistent working directory (IDBFS at /schwember) and
+      // load any previously saved files from IndexedDB, before main()
+      // continues. If the mount fails, /schwember stays a plain memory
+      // dir (created below) and the tracker still boots.
+      var mounted = false;
+      try { FS.mkdir('/schwember'); } catch (e) { /* may already exist */ }
+      try {
+        FS.mount(IDBFS, {}, '/schwember');
+        mounted = true;
+      } catch (e) {
+        console.warn('pt2-clone: IDBFS mount failed, running without persistence: ' + e);
+      }
+      if (!mounted || typeof indexedDB === 'undefined') return; // nothing async to wait for
+      Module.addRunDependency('pt2-idbfs-mount');
+      var settled = false;
+      function done() {
+        if (settled) return;
+        settled = true;
+        Module.removeRunDependency('pt2-idbfs-mount');
+      }
+      // Safety: never let a stuck syncfs hang startup forever.
+      setTimeout(done, 5000);
+      try {
+        FS.syncfs(true, function (err) {
+          if (err) console.warn('pt2-clone: IDBFS initial sync failed: ' + err);
+          done();
+        });
+      } catch (e) {
+        console.warn('pt2-clone: IDBFS initial sync threw: ' + e);
+        done();
+      }
+    }, function () {
+    /* Merge files added outside the app (files.html) into MEMFS.
+       IDBFS sync is a whole-filesystem reconcile: a store-direction
+       syncfs deletes every IndexedDB entry that is not in MEMFS, so
+       a file uploaded in the manager was wiped by the tracker's next
+       10 s flush / tab-close flush, and vanished from
+       the manager on refresh. This pulls in exactly the entries that
+       are in IndexedDB but missing from MEMFS (files and dirs), and
+       never touches anything already in MEMFS, so it cannot clobber
+       a newer local file. */
+    function mergeIdbIntoMemfs() {
+      return new Promise(function (resolve) {
+        try {
+          if (typeof indexedDB === 'undefined' || typeof FS === 'undefined') return resolve();
+          var req = indexedDB.open('/schwember', 21);
+          req.onupgradeneeded = function (e) {
+            var db = e.target.result, store;
+            if (db.objectStoreNames.contains('FILE_DATA')) store = e.target.transaction.objectStore('FILE_DATA');
+            else store = db.createObjectStore('FILE_DATA');
+            if (!store.indexNames.contains('timestamp')) store.createIndex('timestamp', 'timestamp', { unique: false });
+          };
+          req.onerror = function () { resolve(); };
+          req.onsuccess = function () {
+            var db = req.result, tx, store, kr, vr, keys, vals;
+            try {
+              tx = db.transaction(['FILE_DATA'], 'readonly');
+              store = tx.objectStore('FILE_DATA');
+              kr = store.getAllKeys(); vr = store.getAll();
+            } catch (e) { try { db.close(); } catch (e2) {} return resolve(); }
+            function done() {
+              if (keys === undefined || vals === undefined) return;
+              try {
+                for (var i = 0; i < keys.length; i++) {
+                  var key = keys[i], val = vals[i];
+                  if (typeof key !== 'string' || key.indexOf('/schwember/') !== 0) continue;
+                  var exists = false;
+                  try { FS.stat(key); exists = true; } catch (e) {}
+                  if (exists) continue;
+                  var dir = key.slice(0, key.lastIndexOf('/')) || '/';
+                  var parts = dir.split('/').filter(Boolean), p = '';
+                  for (var j = 0; j < parts.length; j++) { p += '/' + parts[j]; try { FS.mkdir(p); } catch (e) {} }
+                  if (val && (val.mode & 0o170000) === 0o040000) {
+                    try { FS.mkdir(key); } catch (e) {}
+                  } else if (val && val.contents) {
+                    try { FS.writeFile(key, val.contents); } catch (e) {}
+                  }
+                }
+              } catch (e) {}
+              try { db.close(); } catch (e) {}
+              resolve();
+            }
+            kr.onsuccess = function () { keys = kr.result; done(); };
+            vr.onsuccess = function () { vals = vr.result; done(); };
+            kr.onerror = vr.onerror = function () { try { db.close(); } catch (e) {} resolve(); };
+          };
+        } catch (e) { resolve(); }
+      });
+    }
+    /* No C code calls FS.syncfs in this build (there is no post-save
+       sync upstream), so there is no global wrapper: flush() below
+       merges first, then stores. IDBFS's own auto-persist
+       (queuePersist) still stores directly, but the 2 s merge below
+       pulls uploads in long before any save. */
+    /* Persistence: flush MEMFS to IndexedDB every 10 s and on page hide.
+       This is the only store sync in this build (saves just write into
+       MEMFS), so a save reaches IndexedDB within ~10 s. Merge first, so
+       the store-direction reconcile cannot delete files the manager
+       added (see mergeIdbIntoMemfs above). */
+    function flush() {
+      function store() {
+        try { if (typeof FS !== 'undefined' && FS.syncfs) FS.syncfs(function (err) { if (err) console.warn('pt2-clone: syncfs failed: ' + err); }); } catch (e) {}
+      }
+      mergeIdbIntoMemfs().then(store, store);
+    }
+    setInterval(mergeIdbIntoMemfs, 2000);
+    setInterval(flush, 10000);
+    window.addEventListener('pagehide', flush);
+    /* Scopes: the scope thread never runs in this build (see the shim),
+       so drive them from here — updateScopes() is exported from the wasm
+       (see -sEXPORTED_FUNCTIONS in the Makefile). Real VU meters do not
+       animate: updateRealVuMeters() is static and unreachable. */
+    setInterval(function () {
+      try { if (typeof Module !== 'undefined' && Module._updateScopes) Module._updateScopes(); } catch (e) {}
+    }, 16);
+    setTimeout(fitLayout, 100);
+  }],
+    // Runs after initRuntime (and after the preloaded /defaults file
+    // and the preRun populate sync above), before main() starts:
+    // seed protracker.ini from the preloaded defaults on first run,
+    // then work from /schwember so settings and saved files persist.
+    // The seed check runs here, not in preRun, so a saved ini already
+    // loaded from IndexedDB is never overwritten by the defaults.
+    onRuntimeInitialized: function() {
+      try {
+        var hasIni = false;
+        try { FS.stat('/schwember/protracker.ini'); hasIni = true; } catch (e) {}
+        if (!hasIni) {
+          try { FS.writeFile('/schwember/protracker.ini', FS.readFile('/defaults/protracker.ini')); } catch (e) {
+            console.warn('pt2-clone: ini seeding failed: ' + e);
+          }
+        }
+      } catch (e) {}
+      try { FS.chdir('/schwember'); } catch (e) {}
+    }
+};
+Module.setStatus('Downloading...');
+window.onerror = function () {
+  Module.setStatus('Exception thrown, see JavaScript console');
+  Module.setStatus = function (text) {
+    if (text) console.error('[post-exception status] ' + text);
+  };
+};
+</script>
+<script>
+/* Audio resume: iOS suspends the AudioContext when the tab loses focus,
+   and Emscripten's own one-shot resume listeners are already spent by
+   then. The shim exports pt2_resume_audio(); call it on every return
+   to the page and on every real tap/keypress. */
+(function () {
+  function resumeAudio() {
+    try { if (typeof Module !== 'undefined' && Module._pt2_resume_audio) Module._pt2_resume_audio(); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) resumeAudio(); });
+  window.addEventListener('focus', resumeAudio);
+  window.addEventListener('pageshow', resumeAudio);
+  document.addEventListener('pointerdown', resumeAudio);
+  document.addEventListener('keydown', resumeAudio);
+  document.addEventListener('touchstart', resumeAudio);
+})();
+</script>
+<script>
+/* PWA: register the service worker so the installed app works offline.
+   No install button: the browser (or iOS Add to Home Screen) offers
+   installation from the manifest on its own. */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function (e) {
+      console.warn('pt2-clone: service worker registration failed: ' + e);
+    });
+  });
+}
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pt2-clone — web</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="pt2-clone">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #14161a; color: #d7dae0;
+    font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  main { max-width: 560px; width: 100%; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.sub { color: #8a90a0; margin: 0 0 24px; }
+  a.card {
+    display: block; padding: 16px 18px; margin: 0 0 12px;
+    background: #1d2026; border: 1px solid #333842; border-radius: 6px;
+    color: #d7dae0; text-decoration: none;
+  }
+  a.card:hover { border-color: #5aa2ff; }
+  a.card strong { display: block; font-size: 16px; color: #5aa2ff; }
+  a.card span { color: #8a90a0; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>pt2-clone — web</h1>
+  <p class="sub">ProTracker 2.3D clone running in the browser. Files live in this browser's storage.</p>
+
+  <a class="card" href="pt2-clone.html">
+    <strong>Tracker</strong>
+    <span>The original pt2-clone, as it is. Keyboard and mouse, with optional touch controls from the footer checkbox.</span>
+  </a>
+
+  <a class="card" href="files.html">
+    <strong>Files</strong>
+    <span>Move .mod and sample files in and out of the tracker's storage. Upload, download, rename, delete.</span>
+  </a>
+</main>
+<script>
+/* PWA: same service worker as the tracker, so this page works offline too. */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function (e) {
+      console.warn('pt2-clone: service worker registration failed: ' + e);
+    });
+  });
+}
+</script>
+</body>
+</html>
