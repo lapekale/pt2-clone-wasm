@@ -120,6 +120,24 @@
     white-space: nowrap;
   }
   #foot label input { accent-color: #14141c; }
+  #audio-resume {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center; background: rgba(0,0,0,.8);
+    padding: 20px;
+  }
+  #audio-resume[hidden] { display: none; }
+  #audio-resume button {
+    border: 0; border-radius: 3px; background: #a9a9b6; color: #14141c;
+    padding: 14px 32px; font: bold 20px "Courier New", Courier, monospace;
+    cursor: pointer; touch-action: manipulation;
+  }
+  #logs {
+    flex: 0 0 30vh; min-height: 100px; max-height: 40vh; overflow: auto;
+    margin: 0 6px; padding: 8px; background: #17171e; color: #e4e4ed;
+    font: 12px/1.4 monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+    user-select: text; -webkit-user-select: text; touch-action: pan-y;
+  }
+  #logs[hidden] { display: none; }
   /* centre column: the tracker screen */
   #stage { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; position: relative; }
   canvas#canvas {
@@ -214,6 +232,7 @@
 </style>
 </head>
 <body>
+<div id="audio-resume" hidden role="dialog" aria-modal="true" aria-label="Resume audio"><button type="button">Resume</button></div>
 <div id="app">
   <div id="bars">
     <div class="bar" id="bar-left">
@@ -251,10 +270,45 @@
     </div>
   </div>
 </div>
-<footer id="foot"><a href="files.html">Files</a><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><label><input type="checkbox" id="showTouch"> Show touch controls</label></footer>
+<div id="logs" hidden role="log" aria-label="Console logs"></div>
+<footer id="foot"><a href="files.html">Files</a><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><label><input type="checkbox" id="showTouch"> Touch</label><label><input type="checkbox" id="showLogs"> Logs</label></footer>
 
 <script type="text/javascript">
 'use strict';
+var audioResumeOverlay = document.getElementById('audio-resume');
+window.addEventListener('pt2-audio-stalled', function () {
+  audioResumeOverlay.hidden = false;
+  audioResumeOverlay.querySelector('button').focus();
+});
+window.addEventListener('pt2-audio-resumed', function () {
+  audioResumeOverlay.hidden = true;
+});
+/* Keep a bounded history even while the log panel is hidden. */
+(function () {
+  var panel = document.getElementById('logs');
+  function format(value) {
+    if (value instanceof Error) return value.stack || value.message;
+    if (typeof value === 'string') return value;
+    try { return JSON.stringify(value) || String(value); } catch (e) { return String(value); }
+  }
+  function append(level, args) {
+    var line = document.createElement('div');
+    line.textContent = '[' + new Date().toLocaleTimeString() + '] ' + level.toUpperCase() + ' ' + Array.prototype.map.call(args, format).join(' ');
+    var atBottom = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 30;
+    panel.appendChild(line);
+    while (panel.childNodes.length > 300) panel.removeChild(panel.firstChild);
+    if (atBottom) panel.scrollTop = panel.scrollHeight;
+  }
+  ['log', 'info', 'warn', 'error', 'debug'].forEach(function (level) {
+    var original = console[level];
+    console[level] = function () {
+      append(level, arguments);
+      if (original) original.apply(console, arguments);
+    };
+  });
+  window.addEventListener('error', function (event) { append('error', [event.error || event.message]); });
+  window.addEventListener('unhandledrejection', function (event) { append('error', [event.reason]); });
+})();
 var canvas = document.getElementById('canvas');
 var toast = document.getElementById('toast');
 var stickEl = document.getElementById('stick');
@@ -355,7 +409,22 @@ function sendKeyEvent(type, spec) {
   try { Object.defineProperty(ev, 'which', { value: spec.keyCode }); } catch (e) {}
   canvas.dispatchEvent(ev);
 }
-function keyDown(spec) { sendKeyEvent('keydown', spec); }
+function keyDown(spec) {
+  sendKeyEvent('keydown', spec);
+  /* SDL's Emscripten backend creates SDL_TEXTINPUT from keypress, not
+     keydown. Synthetic keydown events do not generate keypress themselves. */
+  if (spec.key.length === 1 && !spec.ctrl && !spec.alt && !spec.meta) {
+    var code = spec.key.charCodeAt(0);
+    var ev = new KeyboardEvent('keypress', {
+      key: spec.key, code: spec.code, charCode: code, keyCode: code, which: code,
+      bubbles: true, cancelable: true, shiftKey: !!spec.shift
+    });
+    try { Object.defineProperty(ev, 'charCode', { value: code }); } catch (e) {}
+    try { Object.defineProperty(ev, 'keyCode', { value: code }); } catch (e) {}
+    try { Object.defineProperty(ev, 'which', { value: code }); } catch (e) {}
+    canvas.dispatchEvent(ev);
+  }
+}
 function keyUp(spec) { sendKeyEvent('keyup', spec); }
 function focusCanvas() {
   try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); }
@@ -537,21 +606,34 @@ var stage = document.getElementById('stage');
 var showTouch = true;
 try { showTouch = localStorage.getItem('pt2-show-touch') !== '0'; } catch (e) {}
 var touchCheckbox = document.getElementById('showTouch');
+var logsCheckbox = document.getElementById('showLogs');
+var logsPanel = document.getElementById('logs');
 function applyTouchVisibility() {
   var bars = document.getElementById('bars');
   var bars2 = document.getElementById('bars2');
   bars.style.display = showTouch ? '' : 'none';
   bars2.style.display = showTouch ? '' : 'none';
+  logsPanel.hidden = !logsCheckbox.checked;
   fitLayout();
 }
 if (touchCheckbox) {
   touchCheckbox.checked = showTouch;
   touchCheckbox.addEventListener('change', function () {
     showTouch = touchCheckbox.checked;
+    if (showTouch) logsCheckbox.checked = false;
     try { localStorage.setItem('pt2-show-touch', showTouch ? '1' : '0'); } catch (e) {}
     applyTouchVisibility();
   });
 }
+logsCheckbox.addEventListener('change', function () {
+  if (logsCheckbox.checked) {
+    showTouch = false;
+    touchCheckbox.checked = false;
+    try { localStorage.setItem('pt2-show-touch', '0'); } catch (e) {}
+  }
+  applyTouchVisibility();
+  if (logsCheckbox.checked) logsPanel.scrollTop = logsPanel.scrollHeight;
+});
 function fitLayout() {
   var bars2 = document.getElementById('bars2');
   /* bars2 is display:contents in sides mode (see CSS), so the right bar

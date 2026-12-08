@@ -69,17 +69,13 @@
 **                          implementation, so errors would be invisible;
 **                          log them to the browser console first.
 **
-**   Audio resume (not a wrap — an addition, exported for shells to call):
-**                          Emscripten's autoResumeAudioContext registers
-**                          one-shot listeners that are consumed by the first
-**                          user gesture, so after iOS suspends the
-**                          AudioContext on tab blur nothing ever resumes it
-**                          and sound is lost until reload. pt2_resume_audio()
-**                          resumes Module['SDL2'].audioContext whenever its
-**                          state is not `running` (covers `suspended` and
-**                          iOS `interrupted`), and persistent (not once)
-**                          listeners registered at startup call it on
-**                          visibilitychange (when visible), window focus,
+**   Audio recovery (not a wrap — an addition, exported for shells to call):
+**                          iOS can return an AudioContext that resumes but
+**                          leaves SDL's output silent. pt2_resume_audio()
+**                          rebuilds the output node and context after a
+**                          background transition, then resumes the fresh
+**                          context. Persistent listeners call it on
+**                          visibilitychange, focus,
 **                          pageshow, pointerdown, keydown and touchstart.
 **
 ** Deliberately NOT intercepted:
@@ -114,53 +110,125 @@
 #define DURATION_FRAC_MASK (DURATION_FRAC_SCALE - 1)
 
 /* ------------------------------------------------------------------ */
-/* Audio resume: keep sound alive across tab blur (iOS)               */
+/* Audio recovery: rebuild SDL's output after an iOS app switch        */
 /* ------------------------------------------------------------------ */
 
-/* Resume the Web Audio context whenever it is not running. Emscripten's
-** autoResumeAudioContext only registers one-shot listeners for the first
-** user gesture, so once iOS suspends the context on tab blur nothing ever
-** resumes it and sound is lost until reload. This covers `suspended` and
-** the iOS-only `interrupted` state. Exported (see EXPORTED_FUNCTIONS in
-** the Makefile) so shells can also call it directly, e.g. from a tap.
-**
-** NOTE: in emcc 7 the SDL2 port's state lives on Module['SDL2'], not on
-** a bare `SDL` global (the generated JS wraps the library in a closure;
-** bare `SDL` is undefined even inside EM_ASM). Verified in the built
-** www/pt2-clone.js: `Module['SDL2']` has keys ["audio","audioContext"].
-**
-** Plain C function with EM_ASM (not EM_JS): an EM_JS function that is
-** never called from C has no wasm definition for the linker to export,
-** so the --export would fail. */
+/* Rebuild only the Web Audio output node after an interruption. SDL's
+** callback and the tracker state stay intact, including tempo and voices. */
 void pt2_resume_audio(void)
 {
 	EM_ASM({
-		var sdl2 = (typeof Module !== 'undefined') ? Module['SDL2'] : null;
-		var ctx = (sdl2 && sdl2.audioContext) ? sdl2.audioContext : null;
-		if (ctx && ctx.state !== 'running') {
+		if (document.hidden) return;
+		var sdl = Module['SDL2'];
+		var audio = sdl && sdl.audio;
+		var old = audio && audio.scriptProcessorNode;
+		var ctx = sdl && sdl.audioContext;
+		if (!old || !ctx) return;
+		if ((Module.__pt2AudioNeedsReopen || ctx.state === 'closed') && Module.__pt2AudioGesture) {
+			var fresh = null;
 			try {
-				var p = ctx.resume();
-				if (p && p.catch) p.catch(function (e) {});
-			} catch (e) {}
+				console.info('Audio: rebuilding output; previous state:', ctx.state);
+				var Ctor = window.AudioContext || window.webkitAudioContext;
+				fresh = new Ctor({sampleRate: ctx.sampleRate});
+				if (fresh.sampleRate !== ctx.sampleRate) {
+					fresh.close();
+					throw new Error('Audio sample rate changed');
+				}
+				var node = fresh.createScriptProcessor(old.bufferSize, 0, 2);
+				node.onaudioprocess = old.onaudioprocess;
+				node.connect(fresh.destination);
+				old.disconnect();
+				old.onaudioprocess = null;
+				if (audio.silenceTimer !== undefined) {
+					clearInterval(audio.silenceTimer);
+					audio.silenceTimer = undefined;
+				}
+				audio.scriptProcessorNode = node;
+				sdl.audioContext = fresh;
+				Module.__pt2AudioNeedsReopen = false;
+				console.info('Audio: output rebuilt; state:', fresh.state, 'sample rate:', fresh.sampleRate);
+				if (ctx.state !== 'closed') ctx.close().catch(function () {});
+				ctx = fresh;
+			} catch (e) {
+				if (fresh && fresh !== sdl.audioContext && fresh.state !== 'closed') fresh.close().catch(function () {});
+				console.warn('Audio recovery failed:', String(e));
+			}
+		}
+		if (ctx.state !== 'running' && ctx.state !== 'closed') {
+			try { ctx.resume().then(function () { console.info('Audio: context state:', ctx.state); }).catch(function (e) { console.warn('Audio: resume failed:', e); }); } catch (e) { console.warn('Audio: resume failed:', e); }
 		}
 	});
 }
 
-/* Persistent (not once) listeners that call pt2_resume_audio() whenever
-** the page may have been backgrounded or the user interacts again. The
-** lookup happens at event time, when Module is fully set up. */
+/* Persistent lifecycle listeners. Mark the output for a full rebuild when
+** the page leaves the foreground; visible/focus events call the exported
+** recovery function after Module and SDL have been initialized. */
 EM_JS(void, wasm_register_audio_resume, (void), {
+	var initiallyHidden = !!document.hidden;
+	var returnedAt = 0;
+	var callbackAfterReturn = false;
+	var monitoredNode = null;
+	function monitor() {
+		var sdl = Module['SDL2'];
+		var node = sdl && sdl.audio && sdl.audio.scriptProcessorNode;
+		if (!node || node === monitoredNode) return;
+		monitoredNode = node;
+		var callback = node.onaudioprocess;
+		node.onaudioprocess = function (event) {
+			if (returnedAt && !callbackAfterReturn) {
+				callbackAfterReturn = true;
+				Module.__pt2AudioNeedsReopen = false;
+				console.info('Audio: callbacks resumed');
+				window.dispatchEvent(new Event('pt2-audio-resumed'));
+			}
+			if (callback) callback.call(this, event);
+		};
+	}
 	function resume() {
+		monitor();
 		if (typeof Module !== 'undefined' && Module._pt2_resume_audio) Module._pt2_resume_audio();
+		monitor();
+	}
+	function background() {
+		console.info('Audio: page backgrounded');
+		returnedAt = 0;
+		Module.__pt2AudioWasBackgrounded = true;
+	}
+	function foreground() {
+		if (document.hidden) return;
+		if (initiallyHidden || Module.__pt2AudioWasBackgrounded) {
+			initiallyHidden = false;
+			Module.__pt2AudioWasBackgrounded = false;
+			returnedAt = Date.now();
+			callbackAfterReturn = false;
+			var thisReturn = returnedAt;
+			setTimeout(function () {
+				if (!document.hidden && returnedAt === thisReturn && !callbackAfterReturn) {
+					Module.__pt2AudioNeedsReopen = true;
+					console.warn('Audio: no callback after return; tap to restore audio');
+					window.dispatchEvent(new Event('pt2-audio-stalled'));
+				}
+			}, 1800);
+		}
+		resume();
+	}
+	function gesture(event) {
+		if (!event.isTrusted || document.hidden) return;
+		Module.__pt2AudioGesture = true;
+		try { resume(); } finally { Module.__pt2AudioGesture = false; }
 	}
 	document.addEventListener('visibilitychange', function () {
-		if (!document.hidden) resume();
+		if (document.hidden) background();
+		else foreground();
 	});
-	window.addEventListener('focus', resume);
-	window.addEventListener('pageshow', resume);
-	window.addEventListener('pointerdown', resume);
-	window.addEventListener('keydown', resume);
-	window.addEventListener('touchstart', resume);
+	window.addEventListener('pagehide', background);
+	document.addEventListener('freeze', background);
+	window.addEventListener('blur', function () { if (document.hidden) background(); });
+	window.addEventListener('focus', foreground);
+	window.addEventListener('pageshow', foreground);
+	window.addEventListener('pointerdown', gesture, true);
+	window.addEventListener('keydown', gesture, true);
+	window.addEventListener('touchstart', gesture, true);
 });
 
 /* ------------------------------------------------------------------ */

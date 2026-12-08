@@ -7,7 +7,7 @@
 //
 // No install button or prompt is wired in the UI: the browser (or iOS
 // "Add to Home Screen") offers installation from the manifest on its own.
-const PWA_CACHE_NAME = 'pt2-clone-v1';
+const PWA_CACHE_NAME = 'pt2-clone-v2';
 const PWA_URLS_TO_CACHE = [
   './',
   './pt2-clone.html',
@@ -50,7 +50,9 @@ self.addEventListener('fetch', event => {
   const isNavigation = event.request.mode === 'navigate';
   const acceptsHtml = event.request.headers.get('accept')?.includes('text/html');
 
-  if (isNavigation || acceptsHtml) {
+  const isAppAsset = /\/pt2-clone\.(js|wasm|data)$/.test(new URL(event.request.url).pathname);
+
+  if (isNavigation || acceptsHtml || isAppAsset) {
     event.respondWith(
       fetch(event.request, { cache: 'reload' })
         .then(response => {
