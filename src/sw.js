@@ -46,6 +46,10 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   if (!event.request.url.startsWith(self.location.origin)) return;
+  if (new URL(event.request.url).pathname.endsWith('/build-version.json')) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
 
   const isNavigation = event.request.mode === 'navigate';
   const acceptsHtml = event.request.headers.get('accept')?.includes('text/html');

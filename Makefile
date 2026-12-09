@@ -95,7 +95,7 @@ EMCCFLAGS := -O3 -ffast-math -DNDEBUG -Ipt2-clone/src \
              -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 \
              -sEXPORTED_FUNCTIONS=_main,_updateScopes,_pt2_resume_audio \
              --js-library $(EMSDK)/upstream/emscripten/src/lib/libidbfs.js \
-             --shell-file $(WEB_DIR)/shell.html \
+             --shell-file $(OUT_DIR)/.build-shell.html \
              --preload-file $(WEB_DIR)/protracker-web.ini@/defaults/protracker.ini \
              -Wl,--wrap=hpc_Wait \
              -Wl,--wrap=SDL_GetGlobalMouseState \
@@ -111,14 +111,17 @@ PORT ?= 8000
 
 all: $(TARGET).html
 
-$(TARGET).html: $(SOURCES) $(WEB_DIR)/shell.html Makefile $(WEB_DIR)/protracker-web.ini $(WEB_DIR)/index.html $(WEB_DIR)/files.html $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png
+$(TARGET).html: $(SOURCES) $(WEB_DIR)/shell.html $(WEB_DIR)/build_version.py Makefile $(WEB_DIR)/protracker-web.ini $(WEB_DIR)/index.html $(WEB_DIR)/files.html $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png
 	@mkdir -p $(OUT_DIR)
+	python3 $(WEB_DIR)/build_version.py $(WEB_DIR)/shell.html $(OUT_DIR)/.build-shell.html pt2-clone
 	$(EMCC) $(SOURCES) $(EMCCFLAGS) -o $(TARGET).html
+	@mv $(OUT_DIR)/.build-version.json $(OUT_DIR)/build-version.json
 	@sed -e 's|\.\./www/||g' $(WEB_DIR)/index.html > $(OUT_DIR)/index.html
 	@cp $(WEB_DIR)/files.html $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png $(OUT_DIR)/
 	@ls -l $(TARGET).html $(TARGET).js $(TARGET).wasm $(TARGET).data $(OUT_DIR)/index.html $(OUT_DIR)/files.html $(OUT_DIR)/manifest.json $(OUT_DIR)/sw.js
 
 clean:
+	rm -f $(OUT_DIR)/.build-shell.html $(OUT_DIR)/.build-version.json $(OUT_DIR)/build-version.json
 	rm -f $(TARGET).html $(TARGET).js $(TARGET).wasm $(TARGET).data
 	rm -f $(OUT_DIR)/index.html $(OUT_DIR)/files.html $(OUT_DIR)/manifest.json $(OUT_DIR)/sw.js $(OUT_DIR)/icon-192.png $(OUT_DIR)/icon-512.png $(OUT_DIR)/icon-maskable-512.png $(OUT_DIR)/apple-touch-icon.png
 	rm -rf $(OUT_DIR)/augmented # legacy staged dir from before the flat www/

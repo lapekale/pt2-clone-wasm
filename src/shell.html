@@ -92,19 +92,20 @@
   /* Match the divider between the side controls and tracker to the
      keyboard's own column gap. */
   #app:not(.narrow) { column-gap: var(--control-gap); }
-  /* Footer strip at the very bottom. Its right side stays empty on
-     purpose: Netlify injects a fixed "Powered by Netlify" badge at the
-     bottom-right of the page, and the footer reserves that corner for
-     it so the badge never covers the tracker or the joystick. On
-     localhost there is no badge, but the footer still stays — the
-     Files and GitHub links and the touch-controls checkbox live here.
-     It wraps on narrow screens so all three fit. */
+  /* Keep the tracker below iOS's blur in portrait Home Screen apps. */
+  @supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) and (orientation: portrait) and (max-width: 500px) {
+      #app { padding-top: calc(env(safe-area-inset-top, 0px) + 21px); }
+    }
+  }
+  /* Footer controls wrap on narrow screens. */
   #foot {
     flex: 0 0 auto; min-height: 64px;
     padding: 0 12px env(safe-area-inset-bottom, 0px);
-    display: flex; align-items: center; gap: var(--control-gap); background: #000;
+    display: flex; align-items: center; justify-content: center; gap: var(--control-gap); background: #000;
     flex-wrap: wrap;
   }
+  #foot [hidden] { display: none; }
   #foot a, #foot button {
     color: #14141c; background: #a9a9b6; text-decoration: none;
     font-family: "Courier New", Courier, monospace; font-weight: bold;
@@ -281,7 +282,7 @@
   </div>
 </div>
 <div id="logs" hidden role="log" aria-label="Console logs"></div>
-<footer id="foot"><button type="button" id="files-open">Files</button><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><label><input type="checkbox" id="showTouch"> Touch</label><label><input type="checkbox" id="showLogs"> Logs</label></footer>
+<footer id="foot"><button type="button" id="files-open">Files</button><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><button type="button" id="refresh-app" hidden>Refresh</button><label hidden><input type="checkbox" id="showTouch"> Touch</label><label hidden><input type="checkbox" id="showLogs"> Logs</label></footer>
 <div id="files-overlay" hidden><section id="files-window" role="dialog" aria-modal="true" aria-labelledby="files-title"><div id="files-titlebar"><span id="files-title">Files</span><button id="files-close" type="button" aria-label="Close files">×</button></div><iframe id="files-frame" title="File manager"></iframe></section></div>
 
 <script type="text/javascript">
@@ -335,6 +336,45 @@ window.addEventListener('keydown', function (event) {
   if (event.key === 'Escape' && !filesOverlay.hidden) { event.preventDefault(); event.stopImmediatePropagation(); closeFiles(); }
 }, true);
 var toast = document.getElementById('toast');
+var refreshButton = document.getElementById('refresh-app');
+var installedApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+refreshButton.hidden = !installedApp;
+var buildVersion = '__APP_BUILD_VERSION__';
+var refreshToastTimer;
+function refreshToast(message) {
+  clearTimeout(refreshToastTimer);
+  toast.textContent = message;
+  toast.classList.remove('hidden');
+  refreshToastTimer = setTimeout(function () { toast.classList.add('hidden'); }, 3000);
+}
+refreshButton.addEventListener('click', async function () {
+  if (refreshButton.disabled) return;
+  refreshButton.disabled = true;
+  var controller = new AbortController();
+  var timeout = setTimeout(function () { controller.abort(); }, 8000);
+  try {
+    var response = await fetch('build-version.json?check=' + Date.now(), { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error('Version check failed');
+    var latest = await response.json();
+    if (!latest.version || buildVersion === '__APP_' + 'BUILD_VERSION__') throw new Error('Version unavailable');
+    if (latest.version === buildVersion) {
+      refreshToast('Nothing to refresh');
+      return;
+    }
+    if (typeof Module !== 'undefined' && Module.flushFilesystem) await Module.flushFilesystem();
+    if ('serviceWorker' in navigator) {
+      var registration = await navigator.serviceWorker.getRegistration();
+      if (registration) await registration.update();
+    }
+    location.reload();
+  } catch (err) {
+    refreshToast('Cannot refresh — check connection');
+    console.warn('Refresh failed:', err);
+  } finally {
+    clearTimeout(timeout);
+    refreshButton.disabled = false;
+  }
+});
 var stickEl = document.getElementById('stick');
 var knobEl = document.getElementById('knob');
 
@@ -628,7 +668,6 @@ var stage = document.getElementById('stage');
    remembered in localStorage (default on). Toggling just re-runs the
    layout; the tracker keeps running. */
 var showTouch = true;
-try { showTouch = localStorage.getItem('pt2-show-touch') !== '0'; } catch (e) {}
 var touchCheckbox = document.getElementById('showTouch');
 var logsCheckbox = document.getElementById('showLogs');
 var logsPanel = document.getElementById('logs');
@@ -902,6 +941,7 @@ var Module = {
       });
     };
     function flush() { return enqueueFilesystem(function () { return mergeIdbIntoMemfs().then(storeFilesystem); }); }
+    Module.flushFilesystem = flush;
     setInterval(function () { enqueueFilesystem(mergeIdbIntoMemfs); }, 2000);
     setInterval(flush, 10000);
     window.addEventListener('pagehide', flush);
