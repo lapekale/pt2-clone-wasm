@@ -179,7 +179,6 @@ EM_JS(void, wasm_register_audio_resume, (void), {
 				callbackAfterReturn = true;
 				Module.__pt2AudioNeedsReopen = false;
 				console.info('Audio: callbacks resumed');
-				window.dispatchEvent(new Event('pt2-audio-resumed'));
 			}
 			if (callback) callback.call(this, event);
 		};
@@ -206,7 +205,6 @@ EM_JS(void, wasm_register_audio_resume, (void), {
 				if (!document.hidden && returnedAt === thisReturn && !callbackAfterReturn) {
 					Module.__pt2AudioNeedsReopen = true;
 					console.warn('Audio: no callback after return; tap to restore audio');
-					window.dispatchEvent(new Event('pt2-audio-stalled'));
 				}
 			}, 1800);
 		}

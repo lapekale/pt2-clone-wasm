@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="pt2-clone">
+<script>if (new URLSearchParams(location.search).has('embedded')) document.documentElement.classList.add('embedded');</script>
 <style>
   /* Plain, dark, monospace. No dependencies, no build step. */
   :root { --bg:#14161a; --panel:#1d2026; --line:#333842; --fg:#d7dae0;
@@ -62,6 +63,44 @@
     color:#14141c; background:#a9a9b6; text-decoration:none;
     font-family:"Courier New", Courier, monospace; font-weight:bold;
     font-size:14px; padding:8px 14px; border-radius:2px;
+  }
+  /* The embedded file manager shares the tracker's Amiga-style palette. */
+  html.embedded { --bg:#aaa; --panel:#bbb; --line:#666; --fg:#111;
+    --dim:#343434; --acc:#173d8c; --danger:#a00000; --sel:#8c9dbd; }
+  .embedded body { font-family:"Courier New", Courier, monospace; font-weight:bold; }
+  .embedded header { padding:8px; gap:6px; border-bottom:2px solid #555; }
+  .embedded header h1, .embedded #foot { display:none; }
+  .embedded button, .embedded input[type=text] {
+    border:2px solid; border-color:#fff #444 #444 #fff; border-radius:0;
+    background:#aaa; color:#111; padding:5px 8px;
+  }
+  .embedded button:active { border-color:#444 #fff #fff #444; }
+  .embedded #crumbs { padding:8px; border-bottom:2px solid #777; }
+  .embedded #drop { margin:8px 8px 0; padding:10px; border:1px dashed #555; border-radius:0; }
+  .embedded #drop.over { background:#9daece; }
+  .embedded table { width:calc(100% - 16px); margin:8px; }
+  .embedded th, .embedded td { padding:5px 4px; border-color:#777; }
+  .embedded td.ops button { padding:3px 5px; }
+  .embedded #status { padding:8px; border-top:1px solid #777; }
+  @media (max-width: 550px) {
+    .embedded body { padding-bottom:70px; }
+    .embedded thead { display:none; }
+    .embedded table, .embedded tbody { display:block; }
+    .embedded tr.file, .embedded tr.dir {
+      display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:4px 8px;
+      padding:8px 4px; border-bottom:1px solid #777;
+    }
+    .embedded tr.file td, .embedded tr.dir td {
+      display:block; width:auto; max-width:none; padding:0; border:0;
+      white-space:normal; overflow:visible; text-overflow:clip;
+    }
+    .embedded td.name { grid-column:1 / -1; overflow-wrap:anywhere; }
+    .embedded td.size, .embedded td.date { color:var(--dim); font-size:12px; }
+    .embedded td.size::before { content:'Size: '; }
+    .embedded td.date::before { content:'Modified: '; }
+    .embedded td.ops { grid-column:1 / -1; display:flex !important; gap:6px; text-align:left; }
+    .embedded td.ops button { margin:0; }
+    .embedded #drop { font-size:12px; }
   }
 </style>
 </head>
@@ -365,12 +404,18 @@ async function deleteItem(item) {
   const label = item.isDir ? `folder "${item.name}" and everything in it` : `file "${item.name}"`;
   if (!confirm(`Delete ${label}?`)) return;
   try {
-    const entries = await getAllEntries();
-    const prefix = item.key + '/';
-    const doomed = entries.filter((e) => e.key === item.key || e.key.startsWith(prefix));
-    for (const { key } of doomed) await deleteKey(key);
-    setStatus(`Deleted ${doomed.length} entr${doomed.length === 1 ? 'y' : 'ies'}.`);
+    if (window.parent !== window) {
+      const tracker = window.parent.Module;
+      if (!tracker || !tracker.deleteStoredPath) throw new Error('Tracker storage is not ready yet');
+      await tracker.deleteStoredPath(item.key);
+    } else {
+      const entries = await getAllEntries();
+      const prefix = item.key + '/';
+      const doomed = entries.filter((e) => e.key === item.key || e.key.startsWith(prefix));
+      for (const { key } of doomed) await deleteKey(key);
+    }
     await refresh();
+    setStatus(`Deleted ${item.name}.`);
   } catch (e) {
     setStatus('Delete failed: ' + (e && e.message ? e.message : e), true);
   }
@@ -420,6 +465,15 @@ $('fileInput').addEventListener('change', async (e) => {
 });
 $('mkdirBtn').onclick = createFolder;
 $('refreshBtn').onclick = refresh;
+window.addEventListener('message', (event) => {
+  if (event.origin === location.origin && event.source === window.parent && event.data && event.data.type === 'pt2-files-refresh') refresh();
+});
+document.addEventListener('keydown', (event) => {
+  if (window.parent !== window && event.key === 'Escape') {
+    event.preventDefault();
+    window.parent.postMessage({ type: 'pt2-files-close' }, location.origin);
+  }
+});
 
 const dropEl = $('drop');
 ['dragenter', 'dragover'].forEach((ev) => dropEl.addEventListener(ev, (e) => {

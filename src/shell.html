@@ -105,12 +105,34 @@
     display: flex; align-items: center; gap: var(--control-gap); background: #000;
     flex-wrap: wrap;
   }
-  #foot a {
+  #foot a, #foot button {
     color: #14141c; background: #a9a9b6; text-decoration: none;
     font-family: "Courier New", Courier, monospace; font-weight: bold;
     font-size: 14px; padding: 0 14px; height: 36px; line-height: 1;
-    display: flex; align-items: center; border-radius: 2px;
+    display: flex; align-items: center; border: 0; border-radius: 2px; cursor: pointer;
   }
+  #files-overlay {
+    position: fixed; inset: 0; z-index: 50; display: flex;
+    align-items: center; justify-content: center; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: rgba(0, 0, 0, .72);
+  }
+  #files-overlay[hidden] { display: none; }
+  #files-window {
+    width: min(760px, 100%); height: min(640px, 100%); min-height: 0;
+    display: flex; flex-direction: column; background: #aaaaaa; color: #101010;
+    border: 3px solid; border-color: #f4f4f4 #343434 #343434 #f4f4f4;
+    box-shadow: 5px 5px 0 #000; font: bold 15px "Courier New", monospace;
+  }
+  #files-titlebar {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 8px; height: 32px;
+    padding: 3px 5px; background: #3155a4; color: #fff;
+  }
+  #files-titlebar span { flex: 1; }
+  #files-close {
+    width: 25px; height: 24px; padding: 0; background: #aaa; color: #111;
+    border: 2px solid; border-color: #fff #444 #444 #fff; font: bold 19px/1 monospace; cursor: pointer;
+  }
+  #files-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #aaa; }
   #foot label {
     color: #14141c; background: #a9a9b6;
     font-family: "Courier New", Courier, monospace; font-weight: bold;
@@ -120,17 +142,6 @@
     white-space: nowrap;
   }
   #foot label input { accent-color: #14141c; }
-  #audio-resume {
-    position: fixed; inset: 0; z-index: 20; display: flex;
-    align-items: center; justify-content: center; background: rgba(0,0,0,.8);
-    padding: 20px;
-  }
-  #audio-resume[hidden] { display: none; }
-  #audio-resume button {
-    border: 0; border-radius: 3px; background: #a9a9b6; color: #14141c;
-    padding: 14px 32px; font: bold 20px "Courier New", Courier, monospace;
-    cursor: pointer; touch-action: manipulation;
-  }
   #logs {
     flex: 0 0 30vh; min-height: 100px; max-height: 40vh; overflow: auto;
     margin: 0 6px; padding: 8px; background: #17171e; color: #e4e4ed;
@@ -232,7 +243,6 @@
 </style>
 </head>
 <body>
-<div id="audio-resume" hidden role="dialog" aria-modal="true" aria-label="Resume audio"><button type="button">Resume</button></div>
 <div id="app">
   <div id="bars">
     <div class="bar" id="bar-left">
@@ -271,18 +281,11 @@
   </div>
 </div>
 <div id="logs" hidden role="log" aria-label="Console logs"></div>
-<footer id="foot"><a href="files.html">Files</a><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><label><input type="checkbox" id="showTouch"> Touch</label><label><input type="checkbox" id="showLogs"> Logs</label></footer>
+<footer id="foot"><button type="button" id="files-open">Files</button><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><label><input type="checkbox" id="showTouch"> Touch</label><label><input type="checkbox" id="showLogs"> Logs</label></footer>
+<div id="files-overlay" hidden><section id="files-window" role="dialog" aria-modal="true" aria-labelledby="files-title"><div id="files-titlebar"><span id="files-title">Files</span><button id="files-close" type="button" aria-label="Close files">×</button></div><iframe id="files-frame" title="File manager"></iframe></section></div>
 
 <script type="text/javascript">
 'use strict';
-var audioResumeOverlay = document.getElementById('audio-resume');
-window.addEventListener('pt2-audio-stalled', function () {
-  audioResumeOverlay.hidden = false;
-  audioResumeOverlay.querySelector('button').focus();
-});
-window.addEventListener('pt2-audio-resumed', function () {
-  audioResumeOverlay.hidden = true;
-});
 /* Keep a bounded history even while the log panel is hidden. */
 (function () {
   var panel = document.getElementById('logs');
@@ -310,6 +313,27 @@ window.addEventListener('pt2-audio-resumed', function () {
   window.addEventListener('unhandledrejection', function (event) { append('error', [event.reason]); });
 })();
 var canvas = document.getElementById('canvas');
+var filesOverlay = document.getElementById('files-overlay');
+var filesFrame = document.getElementById('files-frame');
+var filesOpen = document.getElementById('files-open');
+function closeFiles() {
+  filesOverlay.hidden = true;
+  filesOpen.focus();
+}
+filesOpen.addEventListener('click', function () {
+  filesOverlay.hidden = false;
+  if (!filesFrame.getAttribute('src')) filesFrame.src = 'files.html?embedded=1';
+  else filesFrame.contentWindow.postMessage({ type: 'pt2-files-refresh' }, location.origin);
+  document.getElementById('files-close').focus();
+});
+document.getElementById('files-close').addEventListener('click', closeFiles);
+filesOverlay.addEventListener('click', function (event) { if (event.target === filesOverlay) closeFiles(); });
+window.addEventListener('message', function (event) {
+  if (event.origin === location.origin && event.source === filesFrame.contentWindow && event.data && event.data.type === 'pt2-files-close') closeFiles();
+});
+window.addEventListener('keydown', function (event) {
+  if (event.key === 'Escape' && !filesOverlay.hidden) { event.preventDefault(); event.stopImmediatePropagation(); closeFiles(); }
+}, true);
 var toast = document.getElementById('toast');
 var stickEl = document.getElementById('stick');
 var knobEl = document.getElementById('knob');
@@ -840,23 +864,45 @@ var Module = {
         } catch (e) { resolve(); }
       });
     }
-    /* No C code calls FS.syncfs in this build (there is no post-save
-       sync upstream), so there is no global wrapper: flush() below
-       merges first, then stores. IDBFS's own auto-persist
-       (queuePersist) still stores directly, but the 2 s merge below
-       pulls uploads in long before any save. */
-    /* Persistence: flush MEMFS to IndexedDB every 10 s and on page hide.
-       This is the only store sync in this build (saves just write into
-       MEMFS), so a save reaches IndexedDB within ~10 s. Merge first, so
-       the store-direction reconcile cannot delete files the manager
-       added (see mergeIdbIntoMemfs above). */
-    function flush() {
-      function store() {
-        try { if (typeof FS !== 'undefined' && FS.syncfs) FS.syncfs(function (err) { if (err) console.warn('pt2-clone: syncfs failed: ' + err); }); } catch (e) {}
-      }
-      mergeIdbIntoMemfs().then(store, store);
+    /* Serialize merges, deletes and stores so a pending flush cannot restore
+       a file removed by the embedded file manager. */
+    var filesystemQueue = Promise.resolve();
+    function enqueueFilesystem(work) {
+      var result = filesystemQueue.then(work);
+      filesystemQueue = result.catch(function (err) { console.warn('pt2-clone: filesystem operation failed:', err); });
+      return result;
     }
-    setInterval(mergeIdbIntoMemfs, 2000);
+    function storeFilesystem() {
+      return new Promise(function (resolve, reject) {
+        try { FS.syncfs(function (err) { if (err) reject(err); else resolve(); }); }
+        catch (err) { reject(err); }
+      });
+    }
+    function removeTree(path) {
+      var stat;
+      try { stat = FS.lstat(path); } catch (err) {
+        if (err && err.errno === 44) return; // ENOENT
+        throw err;
+      }
+      if (FS.isDir(stat.mode)) {
+        FS.readdir(path).forEach(function (name) {
+          if (name !== '.' && name !== '..') removeTree(path + '/' + name);
+        });
+        FS.rmdir(path);
+      } else FS.unlink(path);
+    }
+    Module.deleteStoredPath = function (path) {
+      if (typeof path !== 'string' || path.indexOf('/schwember/') !== 0 || path.split('/').some(function (part) { return part === '.' || part === '..'; }))
+        return Promise.reject(new Error('Invalid path'));
+      return enqueueFilesystem(function () {
+        return mergeIdbIntoMemfs().then(function () {
+          removeTree(path);
+          return storeFilesystem();
+        });
+      });
+    };
+    function flush() { return enqueueFilesystem(function () { return mergeIdbIntoMemfs().then(storeFilesystem); }); }
+    setInterval(function () { enqueueFilesystem(mergeIdbIntoMemfs); }, 2000);
     setInterval(flush, 10000);
     window.addEventListener('pagehide', flush);
     /* Scopes: the scope thread never runs in this build (see the shim),
