@@ -103,6 +103,45 @@
 
 #include "pt2_hpc.h"
 
+/* PT2 normally repeats some arrow keys immediately, even on a short tap.
+** Give physical and on-screen keys the same initial delay in the web build. */
+static SDL_Scancode arrowHeld = SDL_SCANCODE_UNKNOWN;
+static uint32_t arrowPressedAt;
+
+static bool isArrowKey(SDL_Scancode key)
+{
+	return key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN ||
+	       key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_RIGHT;
+}
+
+void __real_keyDownHandler(SDL_Scancode key, SDL_Keycode keycode);
+void __real_keyUpHandler(SDL_Scancode key);
+void __real_handleKeyRepeat(SDL_Scancode key);
+
+void __wrap_keyDownHandler(SDL_Scancode key, SDL_Keycode keycode)
+{
+	if (isArrowKey(key) && arrowHeld != key)
+	{
+		arrowHeld = key;
+		arrowPressedAt = SDL_GetTicks();
+	}
+	__real_keyDownHandler(key, keycode);
+}
+
+void __wrap_keyUpHandler(SDL_Scancode key)
+{
+	if (key == arrowHeld)
+		arrowHeld = SDL_SCANCODE_UNKNOWN;
+	__real_keyUpHandler(key);
+}
+
+void __wrap_handleKeyRepeat(SDL_Scancode key)
+{
+	if (isArrowKey(key) && key == arrowHeld && (uint32_t)(SDL_GetTicks() - arrowPressedAt) < 350)
+		return;
+	__real_handleKeyRepeat(key);
+}
+
 /* Fractional-time constants from pt2_hpc.c (static there, so redefined
 ** here to keep the hpc_Wait math bit-identical). */
 #define DURATION_FRAC_BITS 56

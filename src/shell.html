@@ -8,7 +8,7 @@
   ======================================
   The tracker as WebAssembly (pt2-clone.js/.wasm/.data, IDBFS at
   /schwember), with optional OctaMEDIC-style touch bars in the
-  left/right margins: split piano keyboard, SPACE/ESC/DEL/BCS/TAB/
+  left/right margins: split piano keyboard, SPACE/ESC/DEL/BCS/SHIFT/
   arrows/RET, UNDO/REDO and an octagonal joystick. The footer checkbox
   "Show touch controls" toggles the bars (remembered in localStorage);
   with the bars off the tracker fills the whole screen.
@@ -111,6 +111,10 @@
     font-family: "Courier New", Courier, monospace; font-weight: bold;
     font-size: 14px; padding: 0 14px; height: 36px; line-height: 1;
     display: flex; align-items: center; border: 0; border-radius: 2px; cursor: pointer;
+  }
+  @media (max-width: 360px) {
+    #foot { gap: 4px; padding-left: 6px; padding-right: 6px; }
+    #foot button { padding: 0 8px; }
   }
   #files-overlay {
     position: fixed; inset: 0; z-index: 50; display: flex;
@@ -255,7 +259,7 @@
         <button class="btn" data-key="BCS">BCS</button>
       </div>
       <div class="btnrow c3">
-        <button class="btn" data-key="TAB">TAB</button>
+        <button class="btn" id="shift-key" type="button" aria-pressed="false">SHIFT</button>
         <button class="btn" data-key="UP" aria-label="Up"><svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L22 12 H15 V22 H9 V12 H2 Z"/></svg></button>
         <button class="btn" data-key="RET">RET</button>
       </div>
@@ -274,15 +278,16 @@
     <div class="bar" id="bar-right">
       <div class="piano" id="piano-right"></div>
       <div class="btnrow c2">
-        <button class="btn" data-key="UNDO">UNDO</button>
-        <button class="btn" data-key="REDO">REDO</button>
+        <button class="btn block-shortcut" data-key="UNDO" data-letter="u">UNDO</button>
+        <button class="btn block-shortcut" data-key="REDO" data-letter="u">REDO</button>
       </div>
       <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
     </div>
   </div>
 </div>
 <div id="logs" hidden role="log" aria-label="Console logs"></div>
-<footer id="foot"><button type="button" id="files-open">Files</button><a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a><button type="button" id="refresh-app" hidden>Refresh</button><label hidden><input type="checkbox" id="showTouch"> Touch</label><label hidden><input type="checkbox" id="showLogs"> Logs</label></footer>
+<footer id="foot"><button type="button" id="files-open">Files</button><button type="button" class="block-shortcut" data-letter="b">Mark</button><button type="button" class="block-shortcut" data-letter="x">Cut</button><button type="button" class="block-shortcut" data-letter="c">Copy</button><button type="button" class="block-shortcut" data-letter="p">Paste</button><label hidden><input type="checkbox" id="showTouch"> Touch</label><label hidden><input type="checkbox" id="showLogs"> Logs</label></footer>
+<button type="button" id="refresh-app" hidden>Refresh</button>
 <div id="files-overlay" hidden><section id="files-window" role="dialog" aria-modal="true" aria-labelledby="files-title"><div id="files-titlebar"><span id="files-title">Files</span><button id="files-close" type="button" aria-label="Close files">×</button></div><iframe id="files-frame" title="File manager"></iframe></section></div>
 
 <script type="text/javascript">
@@ -330,7 +335,9 @@ filesOpen.addEventListener('click', function () {
 document.getElementById('files-close').addEventListener('click', closeFiles);
 filesOverlay.addEventListener('click', function (event) { if (event.target === filesOverlay) closeFiles(); });
 window.addEventListener('message', function (event) {
-  if (event.origin === location.origin && event.source === filesFrame.contentWindow && event.data && event.data.type === 'pt2-files-close') closeFiles();
+  if (event.origin !== location.origin || event.source !== filesFrame.contentWindow || !event.data) return;
+  if (event.data.type === 'pt2-files-close') closeFiles();
+  if (event.data.type === 'pt2-app-refresh' && installedApp) refreshButton.click();
 });
 window.addEventListener('keydown', function (event) {
   if (event.key === 'Escape' && !filesOverlay.hidden) { event.preventDefault(); event.stopImmediatePropagation(); closeFiles(); }
@@ -338,18 +345,47 @@ window.addEventListener('keydown', function (event) {
 var toast = document.getElementById('toast');
 var refreshButton = document.getElementById('refresh-app');
 var installedApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-refreshButton.hidden = !installedApp;
+filesFrame.addEventListener('load', function () {
+  filesFrame.contentWindow.postMessage({ type: 'pt2-app-state', installed: installedApp }, location.origin);
+  try {
+    var result = sessionStorage.getItem('pt2-update-result');
+    if (result) filesFrame.contentWindow.postMessage({ type: 'pt2-app-refresh-status', message: result, busy: false }, location.origin);
+  } catch (err) {}
+});
 var buildVersion = '__APP_BUILD_VERSION__';
 var refreshToastTimer;
-function refreshToast(message) {
+var updateResult = '';
+try {
+  var expectedVersion = sessionStorage.getItem('pt2-update-expected');
+  if (expectedVersion) {
+    updateResult = expectedVersion === buildVersion ? 'App updated successfully.' : 'Update failed: the previous version is still running.';
+    sessionStorage.removeItem('pt2-update-expected');
+    sessionStorage.setItem('pt2-update-result', updateResult);
+  }
+} catch (err) {}
+function refreshToast(message, busy) {
+  if (!filesOverlay.hidden) {
+    filesFrame.contentWindow.postMessage({ type: 'pt2-app-refresh-status', message: message, busy: !!busy }, location.origin);
+    return;
+  }
   clearTimeout(refreshToastTimer);
   toast.textContent = message;
   toast.classList.remove('hidden');
-  refreshToastTimer = setTimeout(function () { toast.classList.add('hidden'); }, 3000);
+  refreshToastTimer = setTimeout(function () { toast.classList.add('hidden'); }, 6000);
+}
+function updateWithTimeout(promise) {
+  var timer;
+  return Promise.race([
+    promise,
+    new Promise(function (_, reject) { timer = setTimeout(function () { reject(new Error('Update timed out')); }, 15000); })
+  ]).finally(function () { clearTimeout(timer); });
 }
 refreshButton.addEventListener('click', async function () {
   if (refreshButton.disabled) return;
   refreshButton.disabled = true;
+  try { sessionStorage.removeItem('pt2-update-result'); } catch (err) {}
+  refreshToast('Checking for updates…', true);
+  var stage = 'check';
   var controller = new AbortController();
   var timeout = setTimeout(function () { controller.abort(); }, 8000);
   try {
@@ -358,17 +394,20 @@ refreshButton.addEventListener('click', async function () {
     var latest = await response.json();
     if (!latest.version || buildVersion === '__APP_' + 'BUILD_VERSION__') throw new Error('Version unavailable');
     if (latest.version === buildVersion) {
-      refreshToast('Nothing to refresh');
+      refreshToast('App is up to date.');
       return;
     }
-    if (typeof Module !== 'undefined' && Module.flushFilesystem) await Module.flushFilesystem();
+    stage = 'update';
+    refreshToast('Update found. Preparing to reload…', true);
+    if (typeof Module !== 'undefined' && Module.flushFilesystem) await updateWithTimeout(Module.flushFilesystem());
     if ('serviceWorker' in navigator) {
       var registration = await navigator.serviceWorker.getRegistration();
-      if (registration) await registration.update();
+      if (registration) await updateWithTimeout(registration.update());
     }
+    sessionStorage.setItem('pt2-update-expected', latest.version);
     location.reload();
   } catch (err) {
-    refreshToast('Cannot refresh — check connection');
+    refreshToast(stage === 'check' ? 'Could not check for updates. Check your connection.' : 'Update failed. Please try again.');
     console.warn('Refresh failed:', err);
   } finally {
     clearTimeout(timeout);
@@ -394,15 +433,11 @@ var KEYMAP = {
   'ESC': { key: 'Escape', code: 'Escape', keyCode: 27 },
   'DEL': { key: 'Delete', code: 'Delete', keyCode: 46 },
   'BCS': { key: 'Backspace', code: 'Backspace', keyCode: 8 },
-  'TAB': { key: 'Tab', code: 'Tab', keyCode: 9 },
   'RET': { key: 'Enter', code: 'Enter', keyCode: 13 },
   'UP': { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
   'DOWN': { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
   'LEFT': { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
   'RIGHT': { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
-  /* pt2 undo is Ctrl+U (undoLastChange); REDO is the same toggle. */
-  'UNDO': { key: 'u', code: 'KeyU', keyCode: 85, ctrl: true },
-  'REDO': { key: 'u', code: 'KeyU', keyCode: 85, ctrl: true }
 };
 'abcdefghijklmnopqrstuvwxyz'.split('').forEach(function (ch) {
   KEYMAP[ch.toUpperCase()] = {
@@ -458,6 +493,8 @@ var heldKeys = {}; /* pointerId -> {spec, el, timer, released} */
    100 ms at the latest (or on pointer-up if that comes first), well
    under the repeat delay, so one tap is exactly one keystroke. */
 var KEY_TAP_MS = 100;
+var shiftLatched = false;
+var shiftButton = document.getElementById('shift-key');
 function sendKeyEvent(type, spec) {
   var init = {
     key: spec.key, code: spec.code, keyCode: spec.keyCode, which: spec.keyCode,
@@ -493,8 +530,44 @@ function keyUp(spec) { sendKeyEvent('keyup', spec); }
 function focusCanvas() {
   try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); }
 }
+function setShift(on) {
+  if (shiftLatched === on) return;
+  shiftLatched = on;
+  shiftButton.classList.toggle('pressed', on);
+  shiftButton.setAttribute('aria-pressed', String(on));
+  sendKeyEvent(on ? 'keydown' : 'keyup', { key:'Shift', code:'ShiftLeft', keyCode:16, shift:on });
+}
+shiftButton.addEventListener('pointerdown', function (event) {
+  event.preventDefault();
+  focusCanvas();
+  setShift(!shiftLatched);
+});
+window.addEventListener('blur', function () { setShift(false); });
 
-document.querySelectorAll('.key, .btn').forEach(function (el) {
+/* PT2 reads SDL's left-Control state once per frame, so hold a real
+   synthetic Control key across frames before dispatching the letter. */
+var blockShortcutBusy = false;
+document.querySelectorAll('.block-shortcut').forEach(function (button) {
+  button.addEventListener('click', function () {
+    if (blockShortcutBusy) return;
+    blockShortcutBusy = true;
+    focusCanvas();
+    var letter = button.dataset.letter;
+    var ctrl = {key:'Control', code:'ControlLeft', keyCode:17, ctrl:true};
+    var spec = {key:letter, code:'Key' + letter.toUpperCase(), keyCode:letter.toUpperCase().charCodeAt(0), ctrl:true};
+    sendKeyEvent('keydown', ctrl);
+    setTimeout(function () {
+      keyDown(spec);
+      setTimeout(function () {
+        keyUp(spec);
+        sendKeyEvent('keyup', {key:'Control', code:'ControlLeft', keyCode:17});
+        blockShortcutBusy = false;
+      }, 100);
+    }, 60);
+  });
+});
+
+document.querySelectorAll('.key, .btn:not(.block-shortcut)').forEach(function (el) {
   var spec = KEYMAP[el.dataset.key];
   if (!spec) return;
   el.addEventListener('pointerdown', function (e) {
@@ -502,17 +575,20 @@ document.querySelectorAll('.key, .btn').forEach(function (el) {
     focusCanvas();
     if (heldKeys[e.pointerId]) return;
     var pid = e.pointerId;
-    var held = { spec: spec, el: el, released: false, timer: 0 };
+    var shifted = shiftLatched;
+    var activeSpec = shifted ? Object.assign({}, spec, { shift:true, key:spec.key.length === 1 ? spec.key.toUpperCase() : spec.key }) : spec;
+    var held = { spec: activeSpec, el: el, released: false, timer: 0, shifted: shifted };
     held.timer = setTimeout(function () {
       if (heldKeys[pid] === held && !held.released) {
         held.released = true;
-        keyUp(spec);
+        keyUp(held.spec);
+        if (held.shifted) setTimeout(function () { setShift(false); }, 80);
       }
     }, KEY_TAP_MS);
     heldKeys[pid] = held;
     el.classList.add('pressed');
     try { el.setPointerCapture(pid); } catch (err) {}
-    keyDown(spec);
+    keyDown(activeSpec);
   });
   function release(e) {
     var held = heldKeys[e.pointerId];
@@ -520,7 +596,10 @@ document.querySelectorAll('.key, .btn').forEach(function (el) {
     clearTimeout(held.timer);
     delete heldKeys[e.pointerId];
     held.el.classList.remove('pressed');
-    if (!held.released) keyUp(held.spec);
+    if (!held.released) {
+      keyUp(held.spec);
+      if (held.shifted) setTimeout(function () { setShift(false); }, 80);
+    }
   }
   el.addEventListener('pointerup', release);
   el.addEventListener('pointercancel', release);
@@ -940,6 +1019,20 @@ var Module = {
         });
       });
     };
+    Module.writeStoredFile = function (path, bytes, timestamp) {
+      if (typeof path !== 'string' || path.indexOf('/schwember/') !== 0 || path.slice(1).split('/').some(function (part) { return !part || part === '.' || part === '..'; }))
+        return Promise.reject(new Error('Invalid path'));
+      return enqueueFilesystem(function () {
+        return mergeIdbIntoMemfs().then(function () {
+          var parent = path.slice(0, path.lastIndexOf('/'));
+          FS.mkdirTree(parent);
+          FS.writeFile(path, bytes);
+          var date = new Date(timestamp);
+          if (!isNaN(date.getTime())) FS.utime(path, date.getTime(), date.getTime());
+          return storeFilesystem();
+        });
+      });
+    };
     function flush() { return enqueueFilesystem(function () { return mergeIdbIntoMemfs().then(storeFilesystem); }); }
     Module.flushFilesystem = flush;
     setInterval(function () { enqueueFilesystem(mergeIdbIntoMemfs); }, 2000);
@@ -971,6 +1064,7 @@ var Module = {
         }
       } catch (e) {}
       try { FS.chdir('/schwember'); } catch (e) {}
+      if (updateResult) setTimeout(function () { refreshToast(updateResult); }, 1500);
     }
 };
 Module.setStatus('Downloading...');

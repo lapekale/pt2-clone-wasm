@@ -1,0 +1,58 @@
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const { webcrypto, createHash } = require('node:crypto');
+const { TextEncoder } = require('node:util');
+const enc = new TextEncoder();
+const elements = Object.fromEntries(['driveClientId','driveConnectBtn','driveSaveClient','driveHelp'].map(id => [id, {value:'', textContent:'', open:false, focus(){}, setAttribute(){}}]));
+const store = new Map([['/schwember/a.mod',{mode:0o100644,timestamp:new Date('2026-01-02T00:00:00Z'),contents:enc.encode('hello') }]]);
+const remote = []; let nextId = 0; let lastStatus = '';
+const mkResponse = (object, content=false) => new Response(content ? object : JSON.stringify(object), {status:200,headers:{'Content-Type':content?'application/octet-stream':'application/json'}});
+async function fakeFetch(url, opt={}) {
+  const u = new URL(url); const method = opt.method || 'GET';
+  if (u.pathname === '/drive/v3/files' && method === 'GET') {
+    const parent = /^'([^']+)' in parents/.exec(u.searchParams.get('q'))[1];
+    return mkResponse({files:remote.filter(f => f.parent === parent).map(({parent,content,...rest})=>rest)});
+  }
+  if (u.pathname === '/drive/v3/files' && method === 'POST') {
+    const data=JSON.parse(opt.body); const f={id:String(++nextId),name:data.name,mimeType:data.mimeType,parent:data.parents[0]}; remote.push(f); return mkResponse(f);
+  }
+  if (u.pathname.startsWith('/upload/drive/v3/files')) {
+    const parts=(await opt.body.text()).split(/\r\n\r\n/); const meta=JSON.parse(parts[1].split('\r\n--')[0]); const content=parts[2].split('\r\n--')[0];
+    const id=u.pathname.split('/').pop(); let f=method==='PATCH'?remote.find(x=>x.id===id):null;
+    if (!f) {f={id:String(++nextId),parent:meta.parents[0],mimeType:'application/octet-stream'};remote.push(f)}
+    Object.assign(f,{name:meta.name,modifiedTime:meta.modifiedTime,content,sha256Checksum:createHash('sha256').update(content).digest('hex')}); return mkResponse(f);
+  }
+  if (u.pathname.startsWith('/drive/v3/files/') && u.searchParams.get('alt')==='media') {
+    return mkResponse(remote.find(x=>x.id===u.pathname.split('/').pop()).content,true);
+  }
+  throw Error('unexpected '+method+' '+url);
+}
+const localStorage = {value:'123-abc.apps.googleusercontent.com', getItem(){return this.value},setItem(k,v){this.value=v}};
+const context = {console, URL, URLSearchParams, Response, Headers, Blob, Date, Uint8Array, Number, Map, Array, Error, Promise, crypto:webcrypto, localStorage,
+ document:{createElement:()=>({}),head:{appendChild(){}}},
+ $:id=>elements[id], setStatus:msg=>{lastStatus=msg}, CONFIG:{MOUNT:'/schwember'}, MODE_FILE:0o100644,
+ getAllEntries:async()=>[...store].map(([key,value])=>({key,value})),
+ joinPath:(dir,name)=>dir+'/'+name, parentPath:p=>p.slice(0,p.lastIndexOf('/')), currentDir:'/schwember',
+ ensureDirEntry:async()=>{}, putEntry:async(k,v)=>store.set(k,v), refresh:async()=>{}, confirm:()=>true, fetch:fakeFetch,
+ google:{accounts:{oauth2:{initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:'test',expires_in:3600})})}}}
+};
+context.window=context; context.parent=context; context.globalThis=context;
+vm.createContext(context); vm.runInContext(fs.readFileSync('src/drive.js','utf8'),context);
+(async()=>{
+ elements.driveConnectBtn.onclick(); assert.equal(context.driveSync.connected(),true);
+ let items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
+ assert.equal(items[0].driveLabel,'Not in Drive');
+ await context.driveSync.upload(items[0]); assert.match(lastStatus,/Uploaded/); assert.equal(remote[0].name,'schwember'); assert.equal(remote[1].content,'hello');
+ items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
+ assert.equal(items[0].driveClass,'same');
+ remote[1].content='older'; remote[1].sha256Checksum=createHash('sha256').update('older').digest('hex'); remote[1].modifiedTime='2026-01-01T00:00:00Z';
+ items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
+ assert.equal(items[0].driveClass,'older');
+ remote[1].content='new'; remote[1].sha256Checksum=createHash('sha256').update('new').digest('hex'); remote[1].modifiedTime='2026-01-03T00:00:00Z';
+ items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
+ assert.equal(items[0].driveClass,'newer');
+ await context.driveSync.download(items[0]); assert.equal(new TextDecoder().decode(store.get('/schwember/a.mod').contents),'new'); assert.equal(store.get('/schwember/a.mod').timestamp.toISOString(),'2026-01-03T00:00:00.000Z');
+ items=await context.driveSync.mergeItems([], '/schwember'); assert.equal(items[0].driveOnly,true); assert.equal(items[0].driveClass,'newer');
+ console.log('Drive mock: folder creation, upload, checksum, newer status, download and Drive-only listing passed');
+})().catch(e=>{console.error(e);process.exitCode=1});

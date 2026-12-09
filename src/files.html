@@ -68,7 +68,10 @@
   html.embedded { --bg:#aaa; --panel:#bbb; --line:#666; --fg:#111;
     --dim:#343434; --acc:#173d8c; --danger:#a00000; --sel:#8c9dbd; }
   .embedded body { font-family:"Courier New", Courier, monospace; font-weight:bold; }
-  .embedded header { padding:8px; gap:6px; border-bottom:2px solid #555; }
+  .embedded header { padding:8px; gap:6px; border-bottom:2px solid #555;
+    display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); }
+  .embedded header > span { display:none; }
+  .embedded header button { min-width:0; padding:7px 2px; font-size:12px; white-space:nowrap; }
   .embedded header h1, .embedded #foot { display:none; }
   .embedded button, .embedded input[type=text] {
     border:2px solid; border-color:#fff #444 #444 #fff; border-radius:0;
@@ -82,6 +85,21 @@
   .embedded th, .embedded td { padding:5px 4px; border-color:#777; }
   .embedded td.ops button { padding:3px 5px; }
   .embedded #status { padding:8px; border-top:1px solid #777; }
+  .drive-status { display:block; font-size:12px; font-weight:bold; }
+  .drive-status.same { color:#00731d; }
+  .drive-status.older { color:#a00000; }
+  .drive-status.newer { color:#9b4c00; }
+  .drive-status.unknown { color:#444; }
+  .drive-dates { display:block; font-size:11px; line-height:1.4; white-space:normal; overflow-wrap:anywhere; }
+  #driveHelp { margin:8px; padding:8px; border:1px solid var(--line); overflow-wrap:anywhere; }
+  #driveHelp summary { cursor:pointer; }
+  #driveHelp a { color:var(--acc); }
+  #appLinks { margin:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #appLinks a { color:var(--acc); }
+  #appUpdateStatus { flex-basis:100%; font-size:12px; overflow-wrap:anywhere; }
+  #driveClientId { max-width:100%; width:100%; margin:4px 0; }
+  td.ops { white-space:normal; overflow:visible; }
+  td.ops button { margin:2px; }
   @media (max-width: 550px) {
     .embedded body { padding-bottom:70px; }
     .embedded thead { display:none; }
@@ -94,12 +112,13 @@
       display:block; width:auto; max-width:none; padding:0; border:0;
       white-space:normal; overflow:visible; text-overflow:clip;
     }
-    .embedded td.name { grid-column:1 / -1; overflow-wrap:anywhere; }
+    .embedded td.name { grid-column:1; overflow-wrap:anywhere; }
+    .embedded td.size { grid-column:2; text-align:right; }
     .embedded td.size, .embedded td.date { color:var(--dim); font-size:12px; }
-    .embedded td.size::before { content:'Size: '; }
-    .embedded td.date::before { content:'Modified: '; }
-    .embedded td.ops { grid-column:1 / -1; display:flex !important; gap:6px; text-align:left; }
-    .embedded td.ops button { margin:0; }
+    .embedded td.date { grid-column:1 / -1; }
+    .embedded td.ops { grid-column:1 / -1; display:grid !important;
+      grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px; text-align:left; }
+    .embedded td.ops button { min-width:0; margin:0; padding:7px 2px; font-size:12px; white-space:nowrap; }
     .embedded #drop { font-size:12px; }
   }
 </style>
@@ -108,18 +127,38 @@
 <header>
   <h1>Files</h1>
   <span style="flex:1"></span>
-  <button id="uploadBtn">Browse / Upload</button>
-  <button id="mkdirBtn">New folder</button>
+  <button id="uploadBtn" aria-label="Browse and upload files">Upload</button>
+  <button id="mkdirBtn" aria-label="New folder">Folder</button>
   <button id="refreshBtn">Refresh</button>
+  <button id="driveConnectBtn" aria-label="Connect Google Drive">Drive</button>
 </header>
 <main>
 <div id="crumbs"></div>
-<div id="drop">Drop files or folders here to upload them into this folder</div>
+<div id="drop">Drop files or folders here to upload</div>
 <table>
   <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
   <tbody id="list"></tbody>
 </table>
 <div id="status">Loading…</div>
+<nav id="appLinks" aria-label="App links">
+  <a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a>
+  <button id="appRefreshBtn" hidden>Update app</button>
+  <div id="appUpdateStatus" role="status" aria-live="polite" hidden></div>
+</nav>
+<details id="driveHelp">
+  <summary>Google Drive setup</summary>
+  <p>First-time setup requires a Google Cloud project and a Web application OAuth client ID. No client secret is needed.</p>
+  <ol>
+    <li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create a project and enable the Google Drive API.</li>
+    <li>Configure the OAuth consent screen and add the Google Drive <code>drive.file</code> scope under Data Access. If the app is in testing mode, add your Google account as a test user.</li>
+    <li>Create an OAuth client ID of type <strong>Web application</strong>. Add <code id="driveOrigin"></code> as an authorized JavaScript origin.</li>
+    <li>Paste its client ID below and choose <strong>Save client ID</strong>, then <strong>Drive</strong>. Google will ask you to approve access to files created or opened by this app.</li>
+  </ol>
+  <p>The app creates a <strong>schwember</strong> folder in My Drive when you first upload. It sees files created by this app; existing Drive files are not automatically visible with this limited permission. You may need to sign in again when access expires.</p>
+  <label for="driveClientId">Google OAuth client ID</label>
+  <input id="driveClientId" type="text" autocomplete="off" placeholder="…apps.googleusercontent.com">
+  <button id="driveSaveClient">Save client ID</button>
+</details>
 <input type="file" id="fileInput" multiple hidden>
 </main>
 
@@ -156,6 +195,7 @@ let dbPromise = null;
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
+$('driveOrigin').textContent = location.origin;
 function setStatus(msg, isErr) {
   statusEl.textContent = msg;
   statusEl.classList.toggle('err', !!isErr);
@@ -172,7 +212,7 @@ function fmtSize(n) {
 function fmtDate(d) {
   if (!d) return '—';
   const dt = d instanceof Date ? d : new Date(d);
-  return isNaN(dt) ? '—' : dt.toLocaleString();
+  return isNaN(dt) ? '—' : dt.toISOString().replace('.000Z', 'Z');
 }
 function joinPath(dir, name) {
   return (dir === '/' ? '' : dir) + '/' + name;
@@ -277,7 +317,11 @@ async function listCurrentDir() {
 async function refresh() {
   setStatus('Loading…');
   try {
-    const items = await listCurrentDir();
+    let items = await listCurrentDir();
+    if (window.driveSync && driveSync.connected()) {
+      try { items = await driveSync.mergeItems(items, currentDir); }
+      catch (e) { setStatus('Drive: ' + e.message, true); renderCrumbs(); renderList(items); return; }
+    }
     renderCrumbs();
     renderList(items);
     setStatus(`${items.length} item(s) in ${currentDir}.`);
@@ -317,7 +361,7 @@ function renderList(items) {
     tr.innerHTML =
       `<td class="name">${esc(item.name)}${item.isDir ? '/' : ''}</td>` +
       `<td class="size">${item.isDir ? '—' : fmtSize(item.size)}</td>` +
-      `<td class="date">${fmtDate(item.timestamp)}</td>` +
+      `<td class="date">${window.driveSync && driveSync.connected() && !item.isDir ? '<span class="drive-dates">Local: ' + fmtDate(item.timestamp) + '<br>Drive: ' + fmtDate(item.drive && item.drive.modifiedTime) + '</span><span class="drive-status ' + esc(item.driveClass || 'unknown') + '">' + esc(item.driveLabel || 'Not in Drive') + '</span>' : fmtDate(item.timestamp)}</td>` +
       `<td class="ops"></td>`;
     const ops = tr.querySelector('.ops');
     const renameBtn = document.createElement('button');
@@ -327,12 +371,29 @@ function renderList(items) {
     delBtn.textContent = 'Delete';
     delBtn.className = 'danger';
     delBtn.onclick = (e) => { e.stopPropagation(); deleteItem(item); };
-    ops.append(renameBtn, delBtn);
+    if (!item.driveOnly) ops.append(renameBtn, delBtn);
+    if (window.driveSync && driveSync.connected() && !item.isDir) {
+      const up = document.createElement('button');
+      up.textContent = '↑ Drive';
+      up.setAttribute('aria-label', item.drive ? 'Update in Drive' : 'Upload to Drive');
+      up.title = item.drive ? 'Update in Drive' : 'Upload to Drive';
+      up.disabled = !!item.driveOnly || !!item.driveConflict;
+      up.onclick = (e) => { e.stopPropagation(); driveSync.upload(item); };
+      const down = document.createElement('button');
+      down.textContent = '↓ Drive';
+      down.setAttribute('aria-label', 'Download from Drive');
+      down.title = 'Download from Drive';
+      down.disabled = !item.drive || !!item.driveConflict;
+      down.onclick = (e) => { e.stopPropagation(); driveSync.download(item); };
+      ops.append(up, down);
+    }
     if (item.isDir) {
       tr.onclick = () => { currentDir = item.key; refresh(); };
     } else {
-      tr.onclick = () => downloadFile(item.key);
-      tr.title = 'Click to download';
+      if (!item.driveOnly) {
+        tr.onclick = () => downloadFile(item.key);
+        tr.title = 'Click to download local file';
+      }
     }
     tbody.appendChild(tr);
   }
@@ -466,8 +527,27 @@ $('fileInput').addEventListener('change', async (e) => {
 $('mkdirBtn').onclick = createFolder;
 $('refreshBtn').onclick = refresh;
 window.addEventListener('message', (event) => {
-  if (event.origin === location.origin && event.source === window.parent && event.data && event.data.type === 'pt2-files-refresh') refresh();
+  if (event.origin !== location.origin || event.source !== window.parent || !event.data) return;
+  if (event.data.type === 'pt2-files-refresh') refresh();
+  if (event.data.type === 'pt2-app-state') $('appRefreshBtn').hidden = !event.data.installed;
+  if (event.data.type === 'pt2-app-refresh-status') {
+    clearTimeout(appUpdateTimer);
+    $('appUpdateStatus').hidden = false;
+    $('appUpdateStatus').textContent = event.data.message;
+    $('appRefreshBtn').disabled = !!event.data.busy;
+  }
 });
+let appUpdateTimer;
+$('appRefreshBtn').onclick = () => {
+  $('appUpdateStatus').hidden = false;
+  $('appUpdateStatus').textContent = 'Checking for updates…';
+  $('appRefreshBtn').disabled = true;
+  appUpdateTimer = setTimeout(() => {
+    $('appRefreshBtn').disabled = false;
+    $('appUpdateStatus').textContent = 'Could not start the update check. Please try again.';
+  }, 10000);
+  window.parent.postMessage({ type: 'pt2-app-refresh' }, location.origin);
+};
 document.addEventListener('keydown', (event) => {
   if (window.parent !== window && event.key === 'Escape') {
     event.preventDefault();
@@ -511,6 +591,7 @@ dropEl.addEventListener('drop', async (e) => {
 
 refresh();
 </script>
+<script src="drive.js"></script>
 <script>
 /* PWA: same service worker as the tracker, so this page works offline too. */
 if ('serviceWorker' in navigator) {
