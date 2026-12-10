@@ -22,12 +22,9 @@
     scancode, and pt2's keyToNote() turns the note keys into notes.
   - Piano keys are the two 12-key octaves q2w3er / 5t6y7u / zsxdcv /
     gbh njm (higher notes higher on screen), same split as OctaMEDIC.
-  - UNDO/REDO: pt2 has NO Ctrl+Z undo and NO redo. Its undo is
-    Ctrl+U (undoLastChange: swaps the current pattern with the
-    single-level undo buffer — pressing it again redoes). Ctrl+Z in
-    pt2 means something else entirely ("EFX RESTORED": resets tempo/
-    speed/effects), so it is deliberately NOT used. Both buttons send
-    Ctrl+U.
+  - F-keys: F1/F2 (octave low/high), F3/F4/F5 are function keys.
+  - CTRL and SHIFT are modal: press once to latch (highlighted),
+    the next key press sends the combined keystroke and unlatches.
   - Keys are momentary: keydown on press, keyup after 100 ms at the
     latest (or on release). pt2 repeats a held key after 17 frames,
     so a plain touch tap used to issue a bunch of keystrokes.
@@ -55,6 +52,9 @@
   - F1/F2 (octave low/high) and Right Cmd / Right Opt (play song /
     play pattern) are NOT on the overlay — the screenshot has no
     buttons for them; a real keyboard still works.
+  - The footer toolbar is removed to gain screen height. Files
+    is moved to the left touch bar. UNDO/REDO are removed and
+    the trackpad area is extended.
   - Tapping any overlay control focuses the canvas first, so a
     attached physical keyboard keeps working too.
 
@@ -92,30 +92,10 @@
   /* Match the divider between the side controls and tracker to the
      keyboard's own column gap. */
   #app:not(.narrow) { column-gap: var(--control-gap); }
-  /* Keep the tracker below iOS's blur in portrait Home Screen apps. */
-  @supports (-webkit-touch-callout: none) {
-    @media (display-mode: standalone) and (orientation: portrait) and (max-width: 500px) {
-      #app { padding-top: calc(env(safe-area-inset-top, 0px) + 21px); }
-    }
-  }
-  /* Footer controls wrap on narrow screens. */
-  #foot {
-    flex: 0 0 auto; min-height: 64px;
-    padding: 0 12px env(safe-area-inset-bottom, 0px);
-    display: flex; align-items: center; justify-content: center; gap: var(--control-gap); background: #000;
-    flex-wrap: wrap;
-  }
-  #foot [hidden] { display: none; }
-  #foot a, #foot button {
-    color: #14141c; background: #a9a9b6; text-decoration: none;
-    font-family: "Courier New", Courier, monospace; font-weight: bold;
-    font-size: 14px; padding: 0 14px; height: 36px; line-height: 1;
-    display: flex; align-items: center; border: 0; border-radius: 2px; cursor: pointer;
-  }
-  @media (max-width: 360px) {
-    #foot { gap: 4px; padding-left: 6px; padding-right: 6px; }
-    #foot button { padding: 0 8px; }
-  }
+  /* iOS blur spacer: applied via JS on layout so it doesn't disappear on app switch */
+  #app.ios-blur { padding-top: calc(env(safe-area-inset-top, 0px) + 21px); }
+  /* Hidden utility checkboxes (no footer toolbar anymore) */
+  #foot[hidden] { display: none; }
   #files-overlay {
     position: fixed; inset: 0; z-index: 50; display: flex;
     align-items: center; justify-content: center; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -138,15 +118,6 @@
     border: 2px solid; border-color: #fff #444 #444 #fff; font: bold 19px/1 monospace; cursor: pointer;
   }
   #files-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #aaa; }
-  #foot label {
-    color: #14141c; background: #a9a9b6;
-    font-family: "Courier New", Courier, monospace; font-weight: bold;
-    font-size: 14px; padding: 0 14px; height: 36px; line-height: 1;
-    box-sizing: border-box; border-radius: 2px;
-    display: flex; align-items: center; gap: 6px; cursor: pointer;
-    white-space: nowrap;
-  }
-  #foot label input { accent-color: #14141c; }
   #logs {
     flex: 0 0 30vh; min-height: 100px; max-height: 40vh; overflow: auto;
     margin: 0 6px; padding: 8px; background: #17171e; color: #e4e4ed;
@@ -211,7 +182,7 @@
   .arr-left { transform: rotate(-90deg); }
   .arr-right { transform: rotate(90deg); }
   /* joystick zone (right bar bottom) */
-  #stick-zone { flex: 30 30 0%; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; }
+  #stick-zone { flex: 40 40 0%; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; }
   #stick {
     position: relative; background: #6e6e7c;
     clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
@@ -244,17 +215,28 @@
      the same top and bottom borders. */
   #app:not(.narrow) #bar-left { padding-right: 0; }
   #app:not(.narrow) #bar-right { padding-left: 0; }
-  #bar-right #stick-zone { margin-bottom: 4px; }
+  /* Compensate for left bar having more inter-item gaps (5 gaps = 30px) than
+     right bar (2 gaps = 12px). The 18px margin on stick-zone makes the fixed
+     overhead equal on both sides, so the piano rows align horizontally. */
+  #bar-right #stick-zone { margin-bottom: 18px; }
 </style>
 </head>
 <body>
 <div id="app">
   <div id="bars">
     <div class="bar" id="bar-left">
-      <div class="piano" id="piano-left"></div>
-      <div class="btnrow c1"><button class="btn" data-key="SPACE">SPACE</button></div>
       <div class="btnrow c3">
         <button class="btn" data-key="ESC">ESC</button>
+        <button class="btn" data-key="F1">F1</button>
+        <button class="btn" data-key="F2">F2</button>
+      </div>
+      <div class="piano" id="piano-left"></div>
+      <div class="btnrow c2" id="files-space-row" style="grid-template-columns:1fr 2fr">
+        <button class="btn" id="files-open" type="button">FILES</button>
+        <button class="btn" data-key="SPACE">SPACE</button>
+      </div>
+      <div class="btnrow c3">
+        <button class="btn" id="ctrl-key" type="button" aria-pressed="false">CTRL</button>
         <button class="btn" data-key="DEL">DEL</button>
         <button class="btn" data-key="BCS">BCS</button>
       </div>
@@ -276,17 +258,18 @@
   </div>
   <div id="bars2">
     <div class="bar" id="bar-right">
-      <div class="piano" id="piano-right"></div>
-      <div class="btnrow c2">
-        <button class="btn block-shortcut" data-key="UNDO" data-letter="u">UNDO</button>
-        <button class="btn block-shortcut" data-key="REDO" data-letter="u">REDO</button>
+      <div class="btnrow c3">
+        <button class="btn" data-key="F3">F3</button>
+        <button class="btn" data-key="F4">F4</button>
+        <button class="btn" data-key="F5">F5</button>
       </div>
+      <div class="piano" id="piano-right"></div>
       <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
     </div>
   </div>
 </div>
 <div id="logs" hidden role="log" aria-label="Console logs"></div>
-<footer id="foot"><button type="button" id="files-open">Files</button><button type="button" class="block-shortcut" data-letter="b">Mark</button><button type="button" class="block-shortcut" data-letter="x">Cut</button><button type="button" class="block-shortcut" data-letter="c">Copy</button><button type="button" class="block-shortcut" data-letter="p">Paste</button><label hidden><input type="checkbox" id="showTouch"> Touch</label><label hidden><input type="checkbox" id="showLogs"> Logs</label></footer>
+<footer id="foot" hidden><label hidden><input type="checkbox" id="showTouch"> Touch</label><label hidden><input type="checkbox" id="showLogs"> Logs</label></footer>
 <button type="button" id="refresh-app" hidden>Refresh</button>
 <div id="files-overlay" hidden><section id="files-window" role="dialog" aria-modal="true" aria-labelledby="files-title"><div id="files-titlebar"><span id="files-title">Files</span><button id="files-close" type="button" aria-label="Close files">×</button></div><iframe id="files-frame" title="File manager"></iframe></section></div>
 
@@ -438,6 +421,11 @@ var KEYMAP = {
   'DOWN': { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
   'LEFT': { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
   'RIGHT': { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+  'F1': { key: 'F1', code: 'F1', keyCode: 112 },
+  'F2': { key: 'F2', code: 'F2', keyCode: 113 },
+  'F3': { key: 'F3', code: 'F3', keyCode: 114 },
+  'F4': { key: 'F4', code: 'F4', keyCode: 115 },
+  'F5': { key: 'F5', code: 'F5', keyCode: 116 },
 };
 'abcdefghijklmnopqrstuvwxyz'.split('').forEach(function (ch) {
   KEYMAP[ch.toUpperCase()] = {
@@ -495,6 +483,8 @@ var heldKeys = {}; /* pointerId -> {spec, el, timer, released} */
 var KEY_TAP_MS = 100;
 var shiftLatched = false;
 var shiftButton = document.getElementById('shift-key');
+var ctrlLatched = false;
+var ctrlButton = document.getElementById('ctrl-key');
 function sendKeyEvent(type, spec) {
   var init = {
     key: spec.key, code: spec.code, keyCode: spec.keyCode, which: spec.keyCode,
@@ -537,35 +527,25 @@ function setShift(on) {
   shiftButton.setAttribute('aria-pressed', String(on));
   sendKeyEvent(on ? 'keydown' : 'keyup', { key:'Shift', code:'ShiftLeft', keyCode:16, shift:on });
 }
+function setCtrl(on) {
+  if (ctrlLatched === on) return;
+  ctrlLatched = on;
+  ctrlButton.classList.toggle('pressed', on);
+  ctrlButton.setAttribute('aria-pressed', String(on));
+  sendKeyEvent(on ? 'keydown' : 'keyup', { key:'Control', code:'ControlLeft', keyCode:17, ctrl:true });
+}
+ctrlButton.addEventListener('pointerdown', function (event) {
+  event.preventDefault();
+  focusCanvas();
+  setCtrl(!ctrlLatched);
+});
+
 shiftButton.addEventListener('pointerdown', function (event) {
   event.preventDefault();
   focusCanvas();
   setShift(!shiftLatched);
 });
-window.addEventListener('blur', function () { setShift(false); });
-
-/* PT2 reads SDL's left-Control state once per frame, so hold a real
-   synthetic Control key across frames before dispatching the letter. */
-var blockShortcutBusy = false;
-document.querySelectorAll('.block-shortcut').forEach(function (button) {
-  button.addEventListener('click', function () {
-    if (blockShortcutBusy) return;
-    blockShortcutBusy = true;
-    focusCanvas();
-    var letter = button.dataset.letter;
-    var ctrl = {key:'Control', code:'ControlLeft', keyCode:17, ctrl:true};
-    var spec = {key:letter, code:'Key' + letter.toUpperCase(), keyCode:letter.toUpperCase().charCodeAt(0), ctrl:true};
-    sendKeyEvent('keydown', ctrl);
-    setTimeout(function () {
-      keyDown(spec);
-      setTimeout(function () {
-        keyUp(spec);
-        sendKeyEvent('keyup', {key:'Control', code:'ControlLeft', keyCode:17});
-        blockShortcutBusy = false;
-      }, 100);
-    }, 60);
-  });
-});
+window.addEventListener('blur', function () { setShift(false); setCtrl(false); });
 
 document.querySelectorAll('.key, .btn:not(.block-shortcut)').forEach(function (el) {
   var spec = KEYMAP[el.dataset.key];
@@ -576,13 +556,21 @@ document.querySelectorAll('.key, .btn:not(.block-shortcut)').forEach(function (e
     if (heldKeys[e.pointerId]) return;
     var pid = e.pointerId;
     var shifted = shiftLatched;
-    var activeSpec = shifted ? Object.assign({}, spec, { shift:true, key:spec.key.length === 1 ? spec.key.toUpperCase() : spec.key }) : spec;
-    var held = { spec: activeSpec, el: el, released: false, timer: 0, shifted: shifted };
+    var ctrled = ctrlLatched;
+    var activeSpec = spec;
+    if (shifted) {
+      activeSpec = Object.assign({}, activeSpec, { shift:true, key:spec.key.length === 1 ? spec.key.toUpperCase() : spec.key });
+    }
+    if (ctrled) {
+      activeSpec = Object.assign({}, activeSpec, { ctrl:true });
+    }
+    var held = { spec: activeSpec, el: el, released: false, timer: 0, shifted: shifted, ctrled: ctrled };
     held.timer = setTimeout(function () {
       if (heldKeys[pid] === held && !held.released) {
         held.released = true;
         keyUp(held.spec);
         if (held.shifted) setTimeout(function () { setShift(false); }, 80);
+        if (held.ctrled) setTimeout(function () { setCtrl(false); }, 80);
       }
     }, KEY_TAP_MS);
     heldKeys[pid] = held;
@@ -599,6 +587,7 @@ document.querySelectorAll('.key, .btn:not(.block-shortcut)').forEach(function (e
     if (!held.released) {
       keyUp(held.spec);
       if (held.shifted) setTimeout(function () { setShift(false); }, 80);
+      if (held.ctrled) setTimeout(function () { setCtrl(false); }, 80);
     }
   }
   el.addEventListener('pointerup', release);
@@ -777,6 +766,7 @@ logsCheckbox.addEventListener('change', function () {
   if (logsCheckbox.checked) logsPanel.scrollTop = logsPanel.scrollHeight;
 });
 function fitLayout() {
+  applyIosBlurSpacer();
   var bars2 = document.getElementById('bars2');
   /* bars2 is display:contents in sides mode (see CSS), so the right bar
      is a direct grid child like the left one; in below mode the two bars
@@ -829,16 +819,21 @@ function sizeFonts() {
   document.querySelectorAll('.key, .btn').forEach(function (el) {
     el.style.fontSize = fs + 'px';
   });
-  var undo = document.querySelector('.btn[data-key="UNDO"]');
-  if (undo) {
-    var bw = undo.getBoundingClientRect().width;
-    if (bw < 90) {
-      document.querySelectorAll('.btnrow.c2 .btn').forEach(function (el) {
-        el.style.fontSize = Math.max(9, Math.floor(fs * 0.7)) + 'px';
-      });
-    }
-  }
 }
+/* iOS blur spacer: re-applied dynamically so it doesn't vanish on app switch.
+   In iOS standalone portrait mode the Home Screen adds a blur behind
+   the address bar; we push the content down by 21 px to stay below it. */
+function applyIosBlurSpacer() {
+  var needsBlur = false;
+  try {
+    needsBlur = window.matchMedia('(display-mode: standalone)').matches &&
+                window.matchMedia('(orientation: portrait)').matches &&
+                window.innerWidth < 500;
+  } catch (e) {}
+  app.classList.toggle('ios-blur', needsBlur);
+}
+window.addEventListener('visibilitychange', function () { if (!document.hidden) { setTimeout(function () { applyIosBlurSpacer(); fitLayout(); }, 50); } });
+window.addEventListener('focus', function () { setTimeout(function () { applyIosBlurSpacer(); fitLayout(); }, 50); });
 window.addEventListener('resize', fitLayout);
 window.addEventListener('orientationchange', function () { setTimeout(fitLayout, 60); });
 applyTouchVisibility();
