@@ -97,6 +97,23 @@
   #appLinks { margin:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   #appLinks a { color:var(--acc); }
   #appUpdateStatus { flex-basis:100%; font-size:12px; overflow-wrap:anywhere; }
+  #audioTools { margin:0; padding:0; border:0; color:#172022; overflow-wrap:anywhere; }
+  #audioTools .audio-heading { display:flex; align-items:center; gap:6px; }
+  #audioTools #audioClose { flex:0 0 40px; width:40px; height:40px; padding:0; border:0; background:transparent; color:#31529c; font:28px/1 system-ui,sans-serif; }
+  #audioTools #audioClose:focus-visible { outline:2px solid #31529c; outline-offset:2px; }
+  #audioTools audio { display:block; width:100%; margin:8px 0; }
+  #audioTools p { margin:8px 0; }
+  .pitch-meter { margin:10px 0; padding:10px; background:#e5ddce; border-radius:8px; text-align:center; }
+  .pitch-meter-output { font-weight:700; color:#203f91; font-size:18px; }
+  .pitch-scale { position:relative; height:20px; margin:7px 8px 2px; border-bottom:2px solid #829bd3; background:repeating-linear-gradient(90deg, #829bd3 0 1px, transparent 1px 10%); }
+  .pitch-scale::after { content:''; position:absolute; left:50%; bottom:-3px; height:20px; border-left:2px solid #315cc4; }
+  .pitch-needle { position:absolute; z-index:1; top:0; left:50%; transform:translateX(-50%); color:#c25e19; font-size:18px; line-height:1; transition:left .1s linear; }
+  .pitch-labels { display:flex; justify-content:space-between; font-size:11px; color:#53605c; }
+  #audioTools select { max-width:100%; font:inherit; }
+  #audioTarget option.high-rate { color:#a32d1b; }
+  #audioRateWarning { color:#a32d1b; font-size:12px; }
+  #audioMessage { font-size:12px; }
+  .audio-rate { display:block; font-size:12px; color:var(--dim); }
   #driveClientId { max-width:100%; width:100%; margin:4px 0; }
   td.ops { white-space:normal; overflow:visible; }
   td.ops button { margin:2px; }
@@ -121,30 +138,174 @@
     .embedded td.ops button { min-width:0; margin:0; padding:7px 2px; font-size:12px; white-space:nowrap; }
     .embedded #drop { font-size:12px; }
   }
+  /* Amiga-inspired blue and orange surrounding warm cream cards. */
+  html, html.embedded { --bg:#182c68; --panel:#31529c; --line:#718bca; --fg:#fff7e9; --dim:#d1dbf4; --acc:#ffb462; --danger:#ffb2a1; --sel:#304b8d; }
+  body, .embedded body { font-family:system-ui,-apple-system,sans-serif; font-weight:400; height:100vh; height:100dvh; min-height:0; overflow:hidden; }
+  main { overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  header { flex:0 0 auto; }
+  .embedded button, .embedded input[type=text], button, input[type=text], select {
+    background:#31529c; color:#fff7e9; border:1px solid #829bd3; border-radius:8px; padding:8px 10px; font:inherit;
+  }
+  .embedded button:active { border-color:#ffb462; }
+  header, .embedded header { display:block; padding:12px 12px 0; border-bottom:1px solid var(--line); }
+  header h1, .embedded header h1 { display:block; font:700 25px/1.05 Georgia,serif; margin:0 0 10px; }
+  #tabs { display:flex; align-items:end; gap:3px; margin-bottom:-1px; }
+  #tabs button { flex:1; min-width:0; padding:10px 4px; border:1px solid #718bca; border-radius:8px 8px 0 0; background:#31529c; color:#fff7e9; }
+  #tabs button[aria-selected=true] { background:#182c68; border-color:#718bca; border-bottom-color:#182c68; box-shadow:inset 0 3px #ff9f43; color:#ffb462; font-weight:700; }
+  [role=tabpanel][hidden] { display:none; }
+  .file-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:10px; }
+  .file-actions button { min-width:0; }
+  .file-controls { position:sticky; top:0; z-index:2; background:var(--bg); }
+  .embedded #crumbs, #crumbs { padding:10px; border-color:var(--line); }
+  .embedded #drop, #drop { border:1px dashed var(--line); border-radius:8px; margin:10px 10px 0; padding:20px 10px; }
+  .embedded tr.file, .embedded tr.dir { border-color:var(--line); }
+  .embedded th, .embedded td { border-color:var(--line); }
+  .embedded td.ops button { white-space:normal; }
+  .drive-status.same { color:#9cddaa; } .drive-status.older { color:#ff9c89; }
+  .drive-status.newer { color:#f3d27d; } .drive-status.unknown { color:#d4d6c7; }
+  .settings-card, .help-card { background:#f3ebdd; color:#172022; border-radius:12px; padding:14px; margin:12px; }
+  .settings-card h2 { margin:0 0 8px; font:700 22px/1.1 Georgia,serif; }
+  .settings-card p { margin:0 0 12px; line-height:1.45; }
+  #settingsStatus:not(:empty), #appUpdateStatus:not(:empty) { margin-top:10px; font-size:13px; line-height:1.4; }
+  #settingsStatus.err { color:#a32d1b; }
+  .settings-card a, .help-card a { color:#8b3f2f; }
+  .settings-card input { width:100%; }
+  .settings-card #driveHelp { margin:12px 0 0; border-color:#b9b09e; }
+  .help-card h3 { font:700 24px/1 Georgia,serif; margin:0 0 10px; }
+  .help-card p { line-height:1.45; }
+  .help-card .hint { font-size:12px; color:#55615c; }
+  .keyboard-map { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; }
+  .note-key { min-width:0; min-height:54px; border-radius:5px; padding:5px 2px; background:#dedbd1; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .note-key.sharp { background:#4e5d5a; color:#fff; } .note-key.empty { background:#b8bdb6; color:#24302e; }
+  .note-key strong { font-size:15px; } .note-key small { font-size:10px; white-space:pre-line; text-align:center; line-height:1.2; }
+  .shortcut-list, .effect-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:5px 16px; }
+  .help-line { display:flex; gap:8px; align-items:baseline; border-bottom:1px solid #d8d0c1; padding:6px 0; font-size:13px; line-height:1.35; }
+  .help-line code { flex:0 0 auto; font-weight:700; background:#d7dfd1; color:#172022; border-radius:4px; padding:2px 4px; }
+  .help-line span { min-width:0; }
+  .help-line a { color:#8b3f2f; font-weight:700; text-decoration:none; }
+  .help-line a:focus-visible { outline:2px solid #8b3f2f; outline-offset:3px; }
+  .command-detail { border-top:1px solid #d8d0c1; padding:14px 0; scroll-margin-top:12px; }
+  .command-detail h4 { margin:0 0 6px; font-size:16px; }
+  .command-detail h4 code { background:#d7dfd1; border-radius:4px; padding:2px 5px; }
+  .command-detail p { margin:6px 0; font-size:13px; }
+  .command-detail .example { color:#7b4030; }
+  .settings-card #appLinks { margin:12px 0; }
+  .settings-card #driveHelp a { color:#8b3f2f; }
+  .embedded #drop.over { background:#304b8d; }
+  @media (max-width:550px) { .embedded body { padding-bottom:0; } .embedded td.ops { grid-template-columns:repeat(3,minmax(0,1fr)); } .embedded td.ops button { font-size:12px; padding:8px 2px; } }
+  /* File entries share the same cream cards as the reference and settings. */
+  #panel-files table, #panel-files tbody { display:block; }
+  #panel-files thead { display:none; }
+  #panel-files tr.file, #panel-files tr.dir {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 10px;
+    margin:0 0 8px; padding:12px; border:0; border-radius:10px;
+    background:#f3ebdd; color:#172022;
+  }
+  #panel-files tr.file td, #panel-files tr.dir td {
+    display:block; width:auto; min-width:0; max-width:none; padding:0; border:0;
+    white-space:normal; overflow:visible; text-overflow:clip; background:transparent;
+  }
+  #panel-files tr.file td[hidden], #panel-files tr.dir td[hidden] { display:none !important; }
+  #panel-files td.audio-cell { grid-column:1 / -1; }
+  #panel-files td.name { grid-column:1; overflow-wrap:anywhere; font-weight:700; }
+  #panel-files tr.dir td.name { color:#8b3f2f; }
+  #panel-files td.size { grid-column:2; text-align:right; }
+  #panel-files td.size, #panel-files td.date, #panel-files .audio-rate { color:#53605c; font-size:12px; }
+  #panel-files td.date, #panel-files td.ops { grid-column:1 / -1; }
+  #panel-files td.ops { display:grid !important; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; text-align:left; }
+  #panel-files td.ops button { display:flex; align-items:center; justify-content:center; margin:0; min-width:0; height:36px; padding:6px; }
+  #panel-files td.ops svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #panel-files td.ops button:focus-visible { outline:2px solid #8b3f2f; outline-offset:2px; }
+  #panel-files td.date.sync-meta { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); align-items:center; gap:8px; }
+  #panel-files .drive-dates { min-width:0; font-size:clamp(9px,2.5vw,11px); }
+  #panel-files .drive-status { text-align:right; overflow-wrap:anywhere; }
+  #panel-files .drive-status.same { color:#17602e; }
+  #panel-files .drive-status.older { color:#a32d1b; }
+  #panel-files .drive-status.newer { color:#8b5900; }
+  #panel-files .drive-status.unknown { color:#53605c; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Files</h1>
-  <span style="flex:1"></span>
+  <nav id="tabs" role="tablist" aria-label="Toolkit sections">
+    <button id="tab-files" role="tab" aria-selected="true" aria-controls="panel-files" data-tab="files">Files</button>
+    <button id="tab-settings" role="tab" aria-selected="false" aria-controls="panel-settings" data-tab="settings">Settings</button>
+    <button id="tab-help" role="tab" aria-selected="false" aria-controls="panel-help" data-tab="help">Help</button>
+  </nav>
+</header>
+<main>
+<section id="panel-files" role="tabpanel" aria-labelledby="tab-files">
+<div class="file-controls">
+<div class="file-actions">
   <button id="uploadBtn" aria-label="Browse and upload files">Upload</button>
   <button id="mkdirBtn" aria-label="New folder">Folder</button>
   <button id="refreshBtn">Refresh</button>
-  <button id="driveConnectBtn" aria-label="Connect Google Drive">Drive</button>
-</header>
-<main>
+</div>
 <div id="crumbs"></div>
+</div>
 <div id="drop">Drop files or folders here to upload</div>
+<div id="audioToolsHome" hidden>
+<section id="audioTools" hidden aria-label="Sample tools">
+  <div class="audio-heading"><button id="audioClose" type="button" aria-label="Back to file">&#x2039;</button><strong id="audioName"></strong></div>
+  <p id="audioDetails"></p>
+  <audio id="audioPreview" controls preload="metadata"></audio>
+  <div class="pitch-meter" aria-label="Detected pitch">
+    <div id="pitchOutput" class="pitch-meter-output">Pitch: —</div>
+    <div class="pitch-scale" aria-hidden="true"><span id="pitchNeedle" class="pitch-needle">▼</span></div>
+    <div class="pitch-labels" aria-hidden="true"><span>−50 cents</span><span>in tune</span><span>+50 cents</span></div>
+  </div>
+  <label for="audioTarget">Original pitch at tracker note:</label>
+  <select id="audioTarget">
+    <option value="8287">C-2 · 8,287 Hz</option>
+    <option value="8779">C♯2 · 8,779 Hz</option>
+    <option value="9309">D-2 · 9,309 Hz</option>
+    <option value="9852">D♯2 · 9,852 Hz</option>
+    <option value="10463">E-2 · 10,463 Hz</option>
+    <option value="11084">F-2 · 11,084 Hz</option>
+    <option value="11745">F♯2 · 11,745 Hz</option>
+    <option value="12445">G-2 · 12,445 Hz</option>
+    <option value="13185">G♯2 · 13,185 Hz</option>
+    <option value="13964">A-2 · 13,964 Hz</option>
+    <option value="14779">A♯2 · 14,779 Hz</option>
+    <option value="15694">B-2 · 15,694 Hz</option>
+    <option value="16574" selected>C-3 · 16,574 Hz</option>
+    <option value="17559">C♯3 · 17,559 Hz</option>
+    <option value="18668">D-3 · 18,668 Hz</option>
+    <option value="19705">D♯3 · 19,705 Hz</option>
+    <option value="20864">E-3 · 20,864 Hz</option>
+    <option value="22168">F-3 · 22,168 Hz</option>
+    <option value="23489">F♯3 · 23,489 Hz</option>
+    <option value="24803">G-3 · 24,803 Hz</option>
+    <option value="26273">G♯3 · 26,273 Hz</option>
+    <option value="27928">A-3 · 27,928 Hz</option>
+    <option value="29557" class="high-rate">A♯3 · 29,557 Hz ⚠</option>
+    <option value="31388" class="high-rate">B-3 · 31,388 Hz ⚠</option>
+  </select>
+  <p id="audioRateWarning" role="status" hidden></p>
+  <button id="audioConvert" type="button">Create PT2 copy</button>
+  <p id="audioMessage" role="status" aria-live="polite"></p>
+</section>
+</div>
 <table>
   <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
   <tbody id="list"></tbody>
 </table>
 <div id="status">Loading…</div>
-<nav id="appLinks" aria-label="App links">
-  <a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">GitHub</a>
-  <button id="appRefreshBtn" hidden>Update app</button>
-  <div id="appUpdateStatus" role="status" aria-live="polite" hidden></div>
-</nav>
+</section>
+<section id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+  <div class="help-card"><h3>Touch keyboard</h3><p>Tap F1 for the low octave or F2 for the high octave.</p><div id="keyboardMap" class="keyboard-map" aria-label="Touch keyboard note map"></div><p class="hint">Dark keys are sharps. Each row pair spans an octave.</p></div>
+  <div class="help-card"><h3>Start here</h3><div id="basicHelp" class="shortcut-list"></div><p class="hint">Tap CTRL or SHIFT, then the next key. F3–F5 use the tracker’s current selection and screen.</p></div>
+  <div class="help-card"><h3>SHIFT + key</h3><div id="shiftHelp" class="shortcut-list"></div></div>
+  <div class="help-card"><h3>CTRL + key</h3><div id="ctrlHelp" class="shortcut-list"></div></div>
+  <div class="help-card"><h3>Effect commands</h3><p>Tap a command for its explanation and example. Enter three characters in the effect column.</p><p class="hint">Values use hexadecimal: 0–9 then A–F. One row contains several ticks; Fxx controls their timing. Dxx uses a decimal row number.</p><div id="effectHelp" class="effect-list"></div></div>
+  <div class="help-card"><h3>Extended E commands</h3><div id="extendedHelp" class="effect-list"></div></div>
+  <div class="help-card"><h3>Command details</h3><div id="commandDetails"></div></div>
+</section>
+<section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+<div class="settings-card">
+<h2>Google Drive</h2><p>Back up your files and samples to Google Drive.</p>
+<button id="driveConnectBtn" aria-label="Connect Google Drive">Connect Drive</button>
+<div id="settingsStatus" role="status" aria-live="polite"></div>
 <details id="driveHelp">
   <summary>Google Drive setup</summary>
   <p>First-time setup requires a Google Cloud project and a Web application OAuth client ID. No client secret is needed.</p>
@@ -152,16 +313,28 @@
     <li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, create a project and enable the Google Drive API.</li>
     <li>Configure the OAuth consent screen and add the Google Drive <code>drive.file</code> scope under Data Access. If the app is in testing mode, add your Google account as a test user.</li>
     <li>Create an OAuth client ID of type <strong>Web application</strong>. Add <code id="driveOrigin"></code> as an authorized JavaScript origin.</li>
-    <li>Paste its client ID below and choose <strong>Save client ID</strong>, then <strong>Drive</strong>. Google will ask you to approve access to files created or opened by this app.</li>
+    <li>Paste its client ID below and choose <strong>Save client ID</strong>, then <strong>Connect Drive</strong>. Google will ask you to approve access to files created or opened by this app.</li>
   </ol>
   <p>The app creates a <strong>schwember</strong> folder in My Drive when you first upload. It sees files created by this app; existing Drive files are not automatically visible with this limited permission. You may need to sign in again when access expires.</p>
   <label for="driveClientId">Google OAuth client ID</label>
   <input id="driveClientId" type="text" autocomplete="off" placeholder="…apps.googleusercontent.com">
   <button id="driveSaveClient">Save client ID</button>
 </details>
+</div>
+<div class="settings-card" id="updateCard" hidden>
+  <h2>App updates</h2><p>Check for a newer version of the installed app.</p>
+  <button id="appRefreshBtn" hidden>Check for updates</button>
+  <div id="appUpdateStatus" role="status" aria-live="polite" hidden></div>
+</div>
+<div class="settings-card">
+  <h2>GitHub</h2><p>View the project and its source code.</p>
+  <a href="https://github.com/lapekale/pt2-clone-wasm" target="_blank" rel="noopener">Open project on GitHub ↗</a>
+</div>
+</section>
 <input type="file" id="fileInput" multiple hidden>
 </main>
 
+<script src="pitch.js"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -196,9 +369,130 @@ let dbPromise = null;
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
 $('driveOrigin').textContent = location.origin;
+function selectTab(name) {
+  document.querySelectorAll('#tabs [role=tab]').forEach((tab) => {
+    const active = tab.dataset.tab === name;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $('panel-' + tab.dataset.tab).hidden = !active;
+  });
+}
+document.querySelectorAll('#tabs [role=tab]').forEach((tab) => {
+  tab.onclick = () => selectTab(tab.dataset.tab);
+  tab.onkeydown = (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const tabs = [...document.querySelectorAll('#tabs [role=tab]')];
+    const next = tabs[(tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    event.preventDefault(); selectTab(next.dataset.tab); next.focus();
+  };
+});
+selectTab('files');
+const noteOffsets = {Z:0,S:1,X:2,D:3,C:4,V:5,G:6,B:7,H:8,N:9,J:10,M:11,Q:12,'2':13,W:14,'3':15,E:16,R:17,'5':18,T:19,'6':20,Y:21,'7':22,U:23,I:24,'9':25,O:26,'0':27,P:28,L:13};
+const noteNames = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const sharpKeys = new Set(['2','3','5','6','7','S','D','G','H','J']);
+const touchRows = [['5','T','6','Y','7','U'],['Q','2','W','3','E','R'],['G','B','H','N','J','M'],['Z','S','X','D','C','V']];
+for (const row of touchRows) for (const key of row) {
+  const index = noteOffsets[key];
+  const tile = document.createElement('div');
+  tile.className = 'note-key ' + (index === undefined ? 'empty' : sharpKeys.has(key) ? 'sharp' : '');
+  const label = document.createElement('strong'); label.textContent = key; tile.appendChild(label);
+  const note = document.createElement('small');
+  note.textContent = index === undefined ? '—' : noteNames[index % 12];
+  tile.appendChild(note); $('keyboardMap').appendChild(tile);
+}
+function helpLines(id, entries) {
+  const target = $(id);
+  for (const [key, description] of entries) {
+    const line = document.createElement('div'); line.className = 'help-line';
+    const code = document.createElement('code'); code.textContent = key;
+    const text = document.createElement('span'); text.textContent = description;
+    line.append(code, text); target.appendChild(line);
+  }
+}
+helpLines('basicHelp', [
+  ['☰','Open this toolkit'], ['ESC','Close tracker panels'], ['F1 / F2','Select low / high octave'],
+  ['F3 / F4 / F5','Cut / copy / paste in the sampler'], ['SPACE','Toggle edit / stop'],
+  ['↑ ↓ ← →','Move the pattern cursor'], ['RET / BCS','Step forward / backward'], ['DEL','Delete the current note']
+]);
+helpLines('shiftHelp', [
+  ['SHIFT + F3','Cut current channel'], ['SHIFT + F4','Copy current channel'], ['SHIFT + F5','Paste channel'],
+  ['SHIFT + ← / →','Previous / next song position'], ['SHIFT + ↑ / ↓','Move rows faster'],
+  ['SHIFT + RET','Insert a row; move following notes down'], ['SHIFT + BCS','Delete row above; move following notes up'],
+  ['SHIFT + DEL','Delete note and command'], ['SHIFT + 0–9','Store current effect in that macro slot'],
+  ['SHIFT + letter','Jump to a filename in Disk Op.'], ['SHIFT + CTRL + A','Solo current channel'],
+  ['SHIFT + CTRL + K','Clear channel from cursor to start'],
+  ['SHIFT + CTRL + I / J / P / W','Insert, paste or polyphonize without advancing the cursor'],
+  ['SHIFT + CTRL + arrows','Adjust marked sample range in sampler'], ['SHIFT + CTRL + Z','Play marked sample range in sampler']
+]);
+helpLines('ctrlHelp', [
+  ['CTRL + 0–9','Set edit step: 0 stays on the row'], ['CTRL + F3 / F4 / F5','Cut / copy / paste channel effects'],
+  ['CTRL + ← / →','Previous / next sample'], ['CTRL + RET / BCS','Push commands down / pull commands up'],
+  ['CTRL + DEL','Delete note and sample'], ['CTRL + A','Toggle current channel; sampler: select all'], ['CTRL + B','Mark block'],
+  ['CTRL + C','Copy marked block; sampler: copy selection'], ['CTRL + D','Delete block and pull notes up'],
+  ['CTRL + E','Expand channel'], ['CTRL + F','Toggle LED filter'], ['CTRL + H / L','Transpose marked block up / down'],
+  ['CTRL + I','Insert block and push notes down'], ['CTRL + J','Join-paste block'], ['CTRL + K','Clear notes to end of channel'],
+  ['CTRL + M','Toggle multikeys'], ['CTRL + N','Re-mark last block'], ['CTRL + O','Shrink channel'], ['CTRL + P','Paste block'],
+  ['CTRL + Q','Unmute all channels'], ['CTRL + R','Restore F6–F10 positions'], ['CTRL + S','Save module'],
+  ['CTRL + T','Swap channels'], ['CTRL + U','Swap with one-level pattern undo buffer'], ['CTRL + V','Paste sample selection in sampler'],
+  ['CTRL + W','Polyphonize block'], ['CTRL + X','Cut block; sampler: cut selection'], ['CTRL + Y','Reverse marked block'],
+  ['CTRL + Z','Restore effects; sampler: restore sample']
+]);
+const commands = [
+  ['0','0xy','Arpeggio','Cycle rapidly between the current note and notes x and y semitones above it. 000 has no arpeggio.','047 on C produces C, E and G.'],
+  ['1','1xx','Pitch slide up','Slide upward each tick. xx is the slide speed in hex; larger values move faster.','103 slides up slowly.'],
+  ['2','2xx','Pitch slide down','Slide downward each tick. xx is the slide speed in hex.','203 slides down slowly.'],
+  ['3','3xx','Tone portamento','Slide from the current pitch toward the note on this row. xx sets the speed; 300 continues the previous speed.','Enter a target note with 305, then use 300 to continue.'],
+  ['4','4xy','Vibrato','Oscillate pitch. x sets speed and y sets depth; zero nibbles retain their earlier values. E4x selects the waveform.','481 uses speed 8 and depth 1.'],
+  ['5','5xy','Portamento + volume slide','Continue tone portamento while sliding volume. x raises volume; y lowers it.','503 continues the slide and lowers volume.'],
+  ['6','6xy','Vibrato + volume slide','Continue vibrato while sliding volume. x raises volume; y lowers it.','640 continues vibrato and raises volume.'],
+  ['7','7xy','Tremolo','Oscillate volume. x sets speed and y sets depth; zero nibbles retain earlier values. E7x selects the waveform.','794 uses speed 9 and depth 4.'],
+  ['8','8xx','Unused','Classic ProTracker does not use effect 8.',''],
+  ['9','9xx','Sample offset','Start a sample partway through. The offset is xx × 256 bytes; 900 reuses the previous offset.','904 starts at byte 0400 hex, or 1024 decimal.'],
+  ['A','Axy','Volume slide','Change volume on each tick. x increases and y decreases the volume; use one direction at a time.','A04 slides down; A40 slides up.'],
+  ['B','Bxx','Position jump','Jump to song position xx, expressed in hexadecimal, and start the next pattern.','B04 jumps to song position 04.'],
+  ['C','Cxx','Set volume','Set the channel volume immediately. The usual range is 00 to 40 hex, with 40 the maximum.','C20 sets volume to 32 decimal.'],
+  ['D','Dxx','Pattern break','Advance to the next song position and begin on row xx. Unlike most parameters, the row digits are decimal, from 00 to 63.','D32 starts the next pattern at row 32.'],
+  ['E','Exy','Extended effects','The second character selects an E command and the third supplies its value. Tap an E command above for details.','E93 retriggers every 3 ticks.'],
+  ['F','Fxx','Speed and tempo','In CIA timing, 01–1F sets ticks per row and 20–FF sets BPM. F00 stops playback. VBlank timing treats tempo differently.','F06 sets 6 ticks per row; F7D sets 125 BPM.'],
+  ['E0','E0x','Amiga filter','Switch the emulated LED low-pass filter. E00 enables it; E01 disables it.','Try E00 and E01 to compare the sound.'],
+  ['E1','E1x','Fine pitch up','Raise the pitch once at the start of the row. x is the amount from 0 to F hex.','E13 raises it by 3 units.'],
+  ['E2','E2x','Fine pitch down','Lower the pitch once at the start of the row. x is the amount from 0 to F hex.','E26 lowers it by 6 units.'],
+  ['E3','E3x','Glissando','Make tone portamento move in semitone steps rather than sliding continuously. E30 disables it; E31 enables it.','Use E31 before a 3xx tone portamento.'],
+  ['E4','E4x','Vibrato waveform','Choose the waveform for effect 4. Values 0 and 1 select sine and ramp; 2 or 3 select square in this clone. Adding 4 prevents waveform retrigger.','E40 selects sine; E44 keeps its phase.'],
+  ['E5','E5x','Set finetune','Set finetune for this note. 0–7 represent 0 to +7; 8–F represent −8 to −1.','E5F sets finetune to −1.'],
+  ['E6','E6x','Pattern loop','E60 marks a loop start. E6x returns to that point x times.','Put E60 at the start and E63 at the end to repeat the section three times.'],
+  ['E7','E7x','Tremolo waveform','Choose the waveform for effect 7. Values 0 and 1 select sine and ramp; 2 or 3 select square in this clone. Adding 4 prevents waveform retrigger.','E70 selects sine; E72 selects square.'],
+  ['E8','E8x','Unused','Classic ProTracker does not use E8.',''],
+  ['E9','E9x','Retrigger note','Restart the current note every x ticks within the row. The number of audible retriggers depends on the current speed.','At speed 6, E93 retriggers on tick 3.'],
+  ['EA','EAx','Fine volume up','Increase volume once at the start of the row by x, up to the maximum volume.','EA3 raises volume by 3.'],
+  ['EB','EBx','Fine volume down','Decrease volume once at the start of the row by x, down to zero.','EB6 lowers volume by 6.'],
+  ['EC','ECx','Note cut','Set the channel volume to zero at tick x.','At speed 6, EC3 cuts the note on tick 3.'],
+  ['ED','EDx','Note delay','Trigger the note at tick x instead of at the start of the row.','At speed 6, ED3 triggers on tick 3.'],
+  ['EE','EEx','Pattern delay','Hold the current row for x extra row durations. Other active effects continue during the delay.','EE2 holds the row for two extra row durations.'],
+  ['EF','EFx','Invert loop','Invert bytes in a looping sample at speed x. EF0 disables it. This changes sample data during playback.','EF8 applies inversion at speed 8.']
+];
+function renderCommands() {
+  for (const [id, code, title, description, example] of commands) {
+    const row = document.createElement('div'); row.className = 'help-line';
+    const link = document.createElement('a'); link.href = '#command-' + id; link.textContent = code;
+    const name = document.createElement('span'); name.textContent = title;
+    row.append(link, name); $(id.length === 1 ? 'effectHelp' : 'extendedHelp').appendChild(row);
+    const section = document.createElement('section'); section.className = 'command-detail'; section.id = 'command-' + id;
+    const heading = document.createElement('h4'), badge = document.createElement('code'); badge.textContent = code;
+    heading.append(badge, document.createTextNode(' ' + title)); section.appendChild(heading);
+    const paragraph = document.createElement('p'); paragraph.textContent = description; section.appendChild(paragraph);
+    if (example) { const sample = document.createElement('p'); sample.className = 'example'; sample.textContent = 'Example: ' + example; section.appendChild(sample); }
+    $('commandDetails').appendChild(section);
+  }
+}
+renderCommands();
 function setStatus(msg, isErr) {
   statusEl.textContent = msg;
   statusEl.classList.toggle('err', !!isErr);
+  if (!$('panel-settings').hidden && msg !== 'Loading…' && !/ item\(s\) in /.test(msg)) {
+    $('settingsStatus').textContent = msg;
+    $('settingsStatus').classList.toggle('err', !!isErr);
+  }
 }
 function esc(s) {
   return s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -223,6 +517,39 @@ function parentPath(p) {
 }
 function baseName(p) {
   return p.slice(p.lastIndexOf('/') + 1);
+}
+
+/* Read the original WAV rate from the file header, before Web Audio decodes it. */
+function wavInfo(bytes) {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (data.byteLength < 12) return null;
+  const tag = (p) => String.fromCharCode(data.getUint8(p), data.getUint8(p+1), data.getUint8(p+2), data.getUint8(p+3));
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  for (let p = 12; p + 8 <= data.byteLength;) {
+    const size = data.getUint32(p + 4, true);
+    if (size > data.byteLength - p - 8) return null;
+    if (tag(p) === 'fmt ' && size >= 16) {
+      const channels = data.getUint16(p + 10, true), rate = data.getUint32(p + 12, true);
+      const bytesPerSecond = data.getUint32(p + 16, true), bits = data.getUint16(p + 22, true);
+      return channels && rate ? {channels, rate, bits, bytesPerSecond} : null;
+    }
+    p += 8 + size + (size & 1);
+  }
+  return null;
+}
+
+function encodeMonoWav(samples, rate) {
+  const bytes = new Uint8Array(44 + samples.length * 2), view = new DataView(bytes.buffer);
+  const tag = (p, text) => { for (let i = 0; i < text.length; i++) bytes[p+i] = text.charCodeAt(i); };
+  tag(0, 'RIFF'); view.setUint32(4, bytes.length - 8, true); tag(8, 'WAVE'); tag(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true); tag(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const value = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, Math.round(value * (value < 0 ? 32768 : 32767)), true);
+  }
+  return bytes;
 }
 
 /* --- IndexedDB plumbing (mirrors Emscripten libidbfs.js) --- */
@@ -308,6 +635,8 @@ async function listCurrentDir() {
       key: isDirEntry && slash !== -1 ? joinPath(currentDir, name) : key,
       size: (!isDirEntry && value && value.contents) ? value.contents.byteLength : null,
       timestamp: value ? value.timestamp : null,
+      audio: !isDirEntry && /\.wav$/i.test(name) && value && value.contents ? wavInfo(value.contents) : null,
+      audioBytes: !isDirEntry && /\.wav$/i.test(name) && value ? value.contents : null,
     });
   }
   return [...seen.values()].sort((a, b) =>
@@ -346,6 +675,7 @@ function renderCrumbs() {
 
 function renderList(items) {
   const tbody = $('list');
+  $('audioToolsHome').appendChild($('audioTools'));
   tbody.innerHTML = '';
   // ".." row, unless already at the mount root.
   if (currentDir !== CONFIG.MOUNT) {
@@ -358,31 +688,38 @@ function renderList(items) {
   for (const item of items) {
     const tr = document.createElement('tr');
     tr.className = item.isDir ? 'dir' : 'file';
+    tr.dataset.key = item.key;
     tr.innerHTML =
-      `<td class="name">${esc(item.name)}${item.isDir ? '/' : ''}</td>` +
+      `<td class="name">${esc(item.name)}${item.isDir ? '/' : ''}${item.audio ? '<span class="audio-rate">' + item.audio.rate.toLocaleString() + ' Hz · ' + (item.audio.bits ? item.audio.bits + '-bit · ' : '') + (item.audio.channels === 1 ? 'mono' : item.audio.channels === 2 ? 'stereo' : item.audio.channels + ' channels') + (item.audio.bytesPerSecond ? ' · ' + Math.round(item.audio.bytesPerSecond * 8 / 1000) + ' kbps' : '') + '</span>' : ''}</td>` +
       `<td class="size">${item.isDir ? '—' : fmtSize(item.size)}</td>` +
-      `<td class="date">${window.driveSync && driveSync.connected() && !item.isDir ? '<span class="drive-dates">Local: ' + fmtDate(item.timestamp) + '<br>Drive: ' + fmtDate(item.drive && item.drive.modifiedTime) + '</span><span class="drive-status ' + esc(item.driveClass || 'unknown') + '">' + esc(item.driveLabel || 'Not in Drive') + '</span>' : fmtDate(item.timestamp)}</td>` +
+      `<td class="date${window.driveSync && driveSync.connected() && !item.isDir ? ' sync-meta' : ''}">${window.driveSync && driveSync.connected() && !item.isDir ? '<span class="drive-dates">Local: ' + fmtDate(item.timestamp) + '<br>Drive: ' + fmtDate(item.drive && item.drive.modifiedTime) + '</span><span class="drive-status ' + esc(item.driveClass || 'unknown') + '">' + esc(item.driveLabel || 'Not in Drive') + '</span>' : fmtDate(item.timestamp)}</td>` +
       `<td class="ops"></td>`;
     const ops = tr.querySelector('.ops');
     const renameBtn = document.createElement('button');
-    renameBtn.textContent = 'Rename';
+    setActionIcon(renameBtn, 'rename', 'Rename ' + item.name);
     renameBtn.onclick = (e) => { e.stopPropagation(); renameItem(item); };
     const delBtn = document.createElement('button');
-    delBtn.textContent = 'Delete';
+    setActionIcon(delBtn, 'delete', 'Delete ' + item.name);
     delBtn.className = 'danger';
     delBtn.onclick = (e) => { e.stopPropagation(); deleteItem(item); };
     if (!item.driveOnly) ops.append(renameBtn, delBtn);
+    if (item.audio && !item.driveOnly) {
+      const playBtn = document.createElement('button');
+      setActionIcon(playBtn, 'play', 'Play ' + item.name);
+      playBtn.onclick = (e) => { e.stopPropagation(); playInlineAudio(item, playBtn); };
+      ops.append(playBtn);
+      const audioBtn = document.createElement('button');
+      setActionIcon(audioBtn, 'convert', 'Convert ' + item.name);
+      audioBtn.onclick = (e) => { e.stopPropagation(); openAudioTools(item); };
+      ops.append(audioBtn);
+    }
     if (window.driveSync && driveSync.connected() && !item.isDir) {
       const up = document.createElement('button');
-      up.textContent = '↑ Drive';
-      up.setAttribute('aria-label', item.drive ? 'Update in Drive' : 'Upload to Drive');
-      up.title = item.drive ? 'Update in Drive' : 'Upload to Drive';
+      setActionIcon(up, 'upload', (item.drive ? 'Update in Drive: ' : 'Upload to Drive: ') + item.name);
       up.disabled = !!item.driveOnly || !!item.driveConflict;
       up.onclick = (e) => { e.stopPropagation(); driveSync.upload(item); };
       const down = document.createElement('button');
-      down.textContent = '↓ Drive';
-      down.setAttribute('aria-label', 'Download from Drive');
-      down.title = 'Download from Drive';
+      setActionIcon(down, 'download', 'Download from Drive: ' + item.name);
       down.disabled = !item.drive || !!item.driveConflict;
       down.onclick = (e) => { e.stopPropagation(); driveSync.download(item); };
       ops.append(up, down);
@@ -397,6 +734,7 @@ function renderList(items) {
     }
     tbody.appendChild(tr);
   }
+  if (audioItem && !attachAudioTools(audioItem.key)) closeAudioTools();
   if (!items.length && currentDir === CONFIG.MOUNT) {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td colspan="4" style="color:var(--dim)">Empty — upload a file or create a folder.</td>`;
@@ -405,6 +743,199 @@ function renderList(items) {
 }
 
 /* --- Operations --- */
+const actionIcons = {
+  rename:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
+  delete:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  play:'<path d="M8 5l11 7-11 7z"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
+  convert:'<path d="M3 8h14l-3-3M17 8l-3 3M21 16H7l3-3M7 16l3 3"/>',
+  upload:'<path d="M12 16V4M8 8l4-4 4 4M4 16v4h16v-4"/>',
+  download:'<path d="M12 4v12M8 12l4 4 4-4M4 16v4h16v-4"/>'
+};
+function setActionIcon(button, icon, label) {
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + actionIcons[icon] + '</svg>';
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+let audioItem = null;
+let audioURL = null;
+let pitchBuffer = null, pitchTimer = null, pitchGeneration = 0, lastPitch = null;
+function updatePitchMeter() {
+  if (!pitchBuffer) return;
+  const rate = pitchBuffer.sampleRate, channel = pitchBuffer.getChannelData(0);
+  const size = Math.min(channel.length, 4096);
+  const center = Math.floor($('audioPreview').currentTime * rate);
+  const start = Math.max(0, Math.min(channel.length - size, center - Math.floor(size / 2)));
+  const hz = detectPitch(channel.subarray(start, start + size), rate);
+  if (!hz) {
+    $('pitchOutput').textContent = lastPitch ? lastPitch.text + ' (last detected)' : 'No clear pitch at this position';
+    $('pitchNeedle').hidden = !lastPitch;
+    return;
+  }
+  const midi = 69 + 12 * Math.log2(hz / 440), nearest = Math.round(midi);
+  const cents = Math.round((midi - nearest) * 100);
+  const names = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+  lastPitch = { text: names[(nearest % 12 + 12) % 12] + (Math.floor(nearest / 12) - 1) + ' · ' + hz.toFixed(1) + ' Hz · ' + (cents > 0 ? '+' : '') + cents + ' cents' };
+  $('pitchOutput').textContent = lastPitch.text;
+  $('pitchNeedle').hidden = false;
+  $('pitchNeedle').style.left = (50 + Math.max(-50, Math.min(50, cents))) + '%';
+}
+async function preparePitchMeter(item) {
+  const generation = ++pitchGeneration;
+  pitchBuffer = null;
+  lastPitch = null;
+  $('pitchOutput').textContent = 'Analyzing…';
+  $('pitchNeedle').hidden = true;
+  let context;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass || typeof detectPitch !== 'function') throw new Error('Unavailable');
+    context = new AudioContextClass();
+    const bytes = item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength);
+    const buffer = await context.decodeAudioData(bytes);
+    if (generation !== pitchGeneration) return;
+    pitchBuffer = buffer;
+    updatePitchMeter();
+  } catch (_) {
+    if (generation === pitchGeneration) $('pitchOutput').textContent = 'Pitch unavailable';
+  } finally {
+    if (context && context.state !== 'closed') context.close().catch(() => {});
+  }
+}
+const audioPreview = $('audioPreview');
+audioPreview.addEventListener('play', () => {
+  clearInterval(pitchTimer);
+  updatePitchMeter();
+  pitchTimer = setInterval(updatePitchMeter, 150);
+});
+audioPreview.addEventListener('pause', () => { clearInterval(pitchTimer); pitchTimer = null; updatePitchMeter(); });
+audioPreview.addEventListener('seeked', () => { lastPitch = null; updatePitchMeter(); });
+let inlinePreview = null, inlinePreviewURL = null, inlinePreviewButton = null;
+function stopInlineAudio() {
+  if (inlinePreview) inlinePreview.pause();
+  if (inlinePreviewURL) URL.revokeObjectURL(inlinePreviewURL);
+  if (inlinePreviewButton) setActionIcon(inlinePreviewButton, 'play', inlinePreviewButton.dataset.playLabel);
+  inlinePreview = inlinePreviewURL = inlinePreviewButton = null;
+}
+function playInlineAudio(item, button) {
+  if (inlinePreviewButton === button) { stopInlineAudio(); return; }
+  stopInlineAudio();
+  $('audioPreview').pause();
+  inlinePreviewURL = URL.createObjectURL(new Blob([item.audioBytes], {type:'audio/wav'}));
+  const player = new Audio(inlinePreviewURL);
+  inlinePreview = player;
+  inlinePreviewButton = button;
+  button.dataset.playLabel = 'Play ' + item.name;
+  setActionIcon(button, 'stop', 'Stop ' + item.name);
+  player.onended = () => { if (inlinePreview === player) stopInlineAudio(); };
+  player.play().catch((e) => {
+    if (inlinePreview === player) stopInlineAudio();
+    setStatus('Preview failed: ' + (e.message || e), true);
+  });
+}
+function closeAudioTools() {
+  stopInlineAudio();
+  $('audioPreview').pause();
+  ++pitchGeneration;
+  clearInterval(pitchTimer); pitchTimer = null; pitchBuffer = null; lastPitch = null;
+  $('audioPreview').removeAttribute('src');
+  if (audioURL) URL.revokeObjectURL(audioURL);
+  audioURL = null;
+  audioItem = null;
+  const tools = $('audioTools');
+  const row = tools.closest('tr');
+  $('audioToolsHome').appendChild(tools);
+  tools.hidden = true;
+  if (row) {
+    const cell = row.querySelector('.audio-cell');
+    if (cell) cell.remove();
+    row.querySelectorAll('td[hidden]').forEach((td) => { td.hidden = false; });
+  }
+}
+function attachAudioTools(key) {
+  const row = [...$('list').querySelectorAll('tr.file')].find((tr) => tr.dataset.key === key);
+  if (!row) return false;
+  row.querySelectorAll('td').forEach((td) => { td.hidden = true; });
+  const cell = document.createElement('td');
+  cell.className = 'audio-cell';
+  cell.colSpan = 4;
+  cell.addEventListener('click', (event) => event.stopPropagation());
+  row.appendChild(cell);
+  cell.appendChild($('audioTools'));
+  $('audioTools').hidden = false;
+  return true;
+}
+async function openAudioTools(item) {
+  try {
+    const entry = (await getAllEntries()).find((e) => e.key === item.key);
+    if (!entry?.value?.contents) throw new Error('The local file is no longer available.');
+    closeAudioTools();
+    audioItem = {key:item.key, name:item.name, bytes:entry.value.contents};
+    audioURL = URL.createObjectURL(new Blob([audioItem.bytes], {type:'audio/wav'}));
+    $('audioName').textContent = item.name;
+    $('audioDetails').textContent = item.audio.rate.toLocaleString() + ' Hz · ' + (item.audio.channels === 1 ? 'mono' : item.audio.channels === 2 ? 'stereo' : item.audio.channels + ' channels');
+    $('audioPreview').src = audioURL;
+    $('audioMessage').textContent = '';
+    if (!attachAudioTools(item.key)) throw new Error('The file is no longer in this folder.');
+    preparePitchMeter(audioItem);
+    $('audioTools').scrollIntoView({block:'nearest'});
+  } catch (e) { setStatus('Cannot open audio: ' + e.message, true); }
+}
+$('audioClose').onclick = closeAudioTools;
+function updateAudioRateWarning() {
+  const rate = Number($('audioTarget').value);
+  const warnings = [];
+  if (rate > 22050) warnings.push('If PT2 asks to downsample, choose No to keep this tuning.');
+  if (rate > 28604) warnings.push('This rate may crackle on a real Amiga.');
+  $('audioRateWarning').textContent = warnings.join(' ');
+  $('audioRateWarning').hidden = !warnings.length;
+}
+$('audioTarget').addEventListener('change', updateAudioRateWarning);
+updateAudioRateWarning();
+$('audioConvert').onclick = async () => {
+  if (!audioItem) return;
+  const item = audioItem, rate = Number($('audioTarget').value);
+  const button = $('audioConvert');
+  button.disabled = true;
+  $('audioMessage').textContent = 'Converting…';
+  let context;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const OfflineContextClass = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!AudioContextClass || !OfflineContextClass) throw new Error('Audio conversion is not supported by this browser.');
+    context = new AudioContextClass();
+    const sourceBytes = item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength);
+    const decoded = await context.decodeAudioData(sourceBytes);
+    const length = Math.max(1, Math.round(decoded.duration * rate));
+    const offline = new OfflineContextClass(1, length, rate);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    const wav = encodeMonoWav(rendered.getChannelData(0), rate);
+    const entries = await getAllEntries(), existing = new Set(entries.map((e) => e.key));
+    const stem = item.name.replace(/\.wav$/i, '') + '-pt2';
+    const dir = parentPath(item.key);
+    let name = stem + '.wav', key = joinPath(dir, name), suffix = 2;
+    while (existing.has(key)) { name = stem + '-' + suffix++ + '.wav'; key = joinPath(dir, name); }
+    const timestamp = new Date();
+    if (window.parent !== window) {
+      const tracker = window.parent.Module;
+      if (!tracker?.writeStoredFile) throw new Error('Tracker storage is not ready yet.');
+      await tracker.writeStoredFile(key, wav, timestamp);
+    } else {
+      await putEntry(key, {timestamp, mode:MODE_FILE, contents:wav});
+    }
+    await refresh();
+    $('audioMessage').textContent = 'Created ' + name + '.' + (length > 65534 ? ' Longer than PT2’s default sample limit; it may be truncated when loaded.' : '');
+  } catch (e) {
+    $('audioMessage').textContent = 'Conversion failed: ' + (e.message || e);
+  } finally {
+    if (context && context.state !== 'closed') context.close().catch(() => {});
+    button.disabled = false;
+  }
+};
 async function ensureDirEntry(dirPath) {
   if (dirPath === CONFIG.MOUNT || dirPath === '/') return;
   const entries = await getAllEntries();
@@ -529,7 +1060,11 @@ $('refreshBtn').onclick = refresh;
 window.addEventListener('message', (event) => {
   if (event.origin !== location.origin || event.source !== window.parent || !event.data) return;
   if (event.data.type === 'pt2-files-refresh') refresh();
-  if (event.data.type === 'pt2-app-state') $('appRefreshBtn').hidden = !event.data.installed;
+  if (event.data.type === 'pt2-files-close-audio') closeAudioTools();
+  if (event.data.type === 'pt2-app-state') {
+    $('appRefreshBtn').hidden = !event.data.installed;
+    $('updateCard').hidden = !event.data.installed;
+  }
   if (event.data.type === 'pt2-app-refresh-status') {
     clearTimeout(appUpdateTimer);
     $('appUpdateStatus').hidden = false;

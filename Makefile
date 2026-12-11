@@ -112,13 +112,13 @@ PORT ?= 8000
 
 all: $(TARGET).html
 
-$(TARGET).html: $(SOURCES) $(WEB_DIR)/shell.html $(WEB_DIR)/build_version.py Makefile $(WEB_DIR)/protracker-web.ini $(WEB_DIR)/index.html $(WEB_DIR)/files.html $(WEB_DIR)/drive.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png
+$(TARGET).html: $(SOURCES) $(WEB_DIR)/shell.html $(WEB_DIR)/build_version.py Makefile $(WEB_DIR)/protracker-web.ini $(WEB_DIR)/index.html $(WEB_DIR)/files.html $(WEB_DIR)/pitch.js $(WEB_DIR)/drive.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png
 	@mkdir -p $(OUT_DIR)
 	python3 $(WEB_DIR)/build_version.py $(WEB_DIR)/shell.html $(OUT_DIR)/.build-shell.html pt2-clone
 	$(EMCC) $(SOURCES) $(EMCCFLAGS) -o $(TARGET).html
 	@mv $(OUT_DIR)/.build-version.json $(OUT_DIR)/build-version.json
 	@sed -e 's|\.\./www/||g' $(WEB_DIR)/index.html > $(OUT_DIR)/index.html
-	@cp $(WEB_DIR)/files.html $(WEB_DIR)/drive.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png $(OUT_DIR)/
+	@cp $(WEB_DIR)/files.html $(WEB_DIR)/pitch.js $(WEB_DIR)/drive.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png $(OUT_DIR)/
 	@ls -l $(TARGET).html $(TARGET).js $(TARGET).wasm $(TARGET).data $(OUT_DIR)/index.html $(OUT_DIR)/files.html $(OUT_DIR)/manifest.json $(OUT_DIR)/sw.js
 
 clean:

@@ -25,7 +25,7 @@
     token = null;
     tokenExpires = 0;
     driveRequestSerial++;
-    connect.textContent = 'Drive';
+    connect.textContent = 'Connect Drive';
     connect.setAttribute('aria-label', 'Connect Google Drive');
   }
   function failure(prefix, error) {
@@ -209,7 +209,7 @@
     if (!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) return setStatus('Enter a valid Google OAuth client ID.', true);
     try { localStorage.setItem(CLIENT_KEY, clientId); } catch (_) { return setStatus('Could not save the client ID in this browser.', true); }
     invalidate();
-    setStatus('Client ID saved. Choose Drive to connect.');
+    setStatus('Client ID saved. Choose Connect Drive.');
     refresh();
   };
   connect.onclick = () => {
@@ -227,9 +227,10 @@
         if (response.error || !response.access_token) return failure('Google Drive sign-in failed', new Error(response.error_description || response.error || 'No access token'));
         token = response.access_token;
         tokenExpires = Date.now() + Math.max(0, Number(response.expires_in || 3600) - 30) * 1000;
-        connect.textContent = 'Drive ✓';
+        connect.textContent = 'Disconnect Drive';
         connect.setAttribute('aria-label', 'Disconnect Google Drive');
         await refresh();
+        setStatus('Connected to Google Drive.');
       },
       error_callback: error => { connecting = false; failure('Google Drive sign-in failed', new Error(error.message || error.type || 'Sign-in was cancelled')); }
     });

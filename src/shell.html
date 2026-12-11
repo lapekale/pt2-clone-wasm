@@ -98,26 +98,27 @@
   #foot[hidden] { display: none; }
   #files-overlay {
     position: fixed; inset: 0; z-index: 50; display: flex;
-    align-items: center; justify-content: center; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    align-items: center; justify-content: center; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     background: rgba(0, 0, 0, .72);
   }
   #files-overlay[hidden] { display: none; }
   #files-window {
     width: min(760px, 100%); height: min(640px, 100%); min-height: 0;
-    display: flex; flex-direction: column; background: #aaaaaa; color: #101010;
-    border: 3px solid; border-color: #f4f4f4 #343434 #343434 #f4f4f4;
-    box-shadow: 5px 5px 0 #000; font: bold 15px "Courier New", monospace;
+    display: flex; flex-direction: column; background: #182c68; color: #fff7e9;
+    border: 1px solid #829bd3; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 12px 40px #000a; font: 700 15px system-ui, sans-serif;
   }
   #files-titlebar {
-    flex: 0 0 auto; display: flex; align-items: center; gap: 8px; height: 32px;
-    padding: 3px 5px; background: #3155a4; color: #fff;
+    flex: 0 0 auto; display: flex; align-items: center; gap: 8px; height: 44px;
+    padding: 3px 8px; background: linear-gradient(#4b78db, #315cc4); color: #fff7e9;
+    box-shadow: inset 0 1px #a4bdf8, inset 0 -1px #17347b;
   }
-  #files-titlebar span { flex: 1; }
+  #files-titlebar span { flex: 1; text-shadow: 0 1px 1px #080d0e, 0 -1px #ffffff20; }
   #files-close {
-    width: 25px; height: 24px; padding: 0; background: #aaa; color: #111;
-    border: 2px solid; border-color: #fff #444 #444 #fff; font: bold 19px/1 monospace; cursor: pointer;
+    width: 36px; height: 36px; padding: 0; background: #203f91; color: #fff7e9;
+    border: 1px solid #a4bdf8; border-radius: 6px; font: bold 24px/1 sans-serif; cursor: pointer;
   }
-  #files-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #aaa; }
+  #files-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #182c68; }
   #logs {
     flex: 0 0 30vh; min-height: 100px; max-height: 40vh; overflow: auto;
     margin: 0 6px; padding: 8px; background: #17171e; color: #e4e4ed;
@@ -171,6 +172,7 @@
   .key.black { background: #6e6e7c; color: #ececf2; }
   .key.fill  { background: #a9a9b6; color: #14141c; }
   .btn       { background: #a9a9b6; color: #14141c; }
+  #files-open { background: #d2aa54; color: #17130b; }
   .key.pressed, .btn.pressed { filter: brightness(1.45) saturate(0.7); }
   .key.pressed.black, .btn.pressed { filter: brightness(1.6); }
   /* D-pad arrows are inline SVG, not font glyphs: Courier's arrow
@@ -222,13 +224,13 @@
   <div id="bars">
     <div class="bar" id="bar-left">
       <div class="btnrow c3">
-        <button class="btn" data-key="ESC">ESC</button>
+        <button class="btn" id="files-open" type="button" aria-label="Open Files, Help and Settings" title="Files, Help and Settings">☰</button>
         <button class="btn" data-key="F1">F1</button>
         <button class="btn" data-key="F2">F2</button>
       </div>
       <div class="piano" id="piano-left"></div>
       <div class="btnrow c2" id="files-space-row" style="grid-template-columns:1fr 2fr">
-        <button class="btn" id="files-open" type="button">FILES</button>
+        <button class="btn" data-key="ESC">ESC</button>
         <button class="btn" data-key="SPACE">SPACE</button>
       </div>
       <div class="btnrow c3">
@@ -302,6 +304,7 @@ var filesOverlay = document.getElementById('files-overlay');
 var filesFrame = document.getElementById('files-frame');
 var filesOpen = document.getElementById('files-open');
 function closeFiles() {
+  if (filesFrame.getAttribute('src')) filesFrame.contentWindow.postMessage({ type: 'pt2-files-close-audio' }, location.origin);
   filesOverlay.hidden = true;
   filesOpen.focus();
 }
