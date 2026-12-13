@@ -103,12 +103,6 @@
   #audioTools #audioClose:focus-visible { outline:2px solid #31529c; outline-offset:2px; }
   #audioTools audio { display:block; width:100%; margin:8px 0; }
   #audioTools p { margin:8px 0; }
-  .pitch-meter { margin:10px 0; padding:10px; background:#e5ddce; border-radius:8px; text-align:center; }
-  .pitch-meter-output { font-weight:700; color:#203f91; font-size:18px; }
-  .pitch-scale { position:relative; height:20px; margin:7px 8px 2px; border-bottom:2px solid #829bd3; background:repeating-linear-gradient(90deg, #829bd3 0 1px, transparent 1px 10%); }
-  .pitch-scale::after { content:''; position:absolute; left:50%; bottom:-3px; height:20px; border-left:2px solid #315cc4; }
-  .pitch-needle { position:absolute; z-index:1; top:0; left:50%; transform:translateX(-50%); color:#c25e19; font-size:18px; line-height:1; transition:left .1s linear; }
-  .pitch-labels { display:flex; justify-content:space-between; font-size:11px; color:#53605c; }
   #audioTools select { max-width:100%; font:inherit; }
   #audioTarget option.high-rate { color:#a32d1b; }
   #audioRateWarning { color:#a32d1b; font-size:12px; }
@@ -171,6 +165,24 @@
   .settings-card a, .help-card a { color:#8b3f2f; }
   .settings-card input { width:100%; }
   .settings-card #driveHelp { margin:12px 0 0; border-color:#b9b09e; }
+  .scale-fields { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0; }
+  .scale-fields label { display:grid; gap:4px; font-size:12px; font-weight:700; }
+  .scale-fields select { width:100%; min-width:0; }
+  .scale-enable { display:flex; align-items:center; gap:8px; font-weight:700; }
+  .settings-card .scale-enable input { width:18px; height:18px; flex:none; }
+  .scale-piano { position:relative; display:flex; height:116px; margin:14px 0 8px; }
+  .scale-white, .scale-black { position:relative; display:flex; flex-direction:column; justify-content:end; align-items:center; font-size:12px; font-weight:700; }
+  .scale-white { flex:1; min-width:0; padding:5px 0; background:#fffaf0; border:1px solid #a9a49c; border-radius:0 0 4px 4px; color:#273441; }
+  .scale-black { position:absolute; z-index:1; top:0; width:9%; height:65%; padding:4px 0; background:#263448; color:#f5f0e5; border-radius:0 0 4px 4px; transform:translateX(-50%); }
+  .scale-white.in-scale, .scale-black.in-scale { box-shadow:inset 0 0 0 3px #2b82b7; }
+  .scale-white.tonic, .scale-black.tonic { box-shadow:inset 0 0 0 3px #dc7733; }
+  .scale-piano small { font-size:10px; }
+  .scale-chords { display:grid; grid-template-columns:repeat(auto-fit,minmax(72px,1fr)); gap:5px; margin-top:10px; }
+  .scale-chord { background:#e4d8c7; border-radius:6px; padding:7px 5px; text-align:center; font-size:13px; }
+  .scale-chord strong, .scale-chord small { display:block; }
+  .scale-chord small { font-size:10px; color:#566270; }
+  .help-card .editop-image { display:block; width:100%; height:auto; image-rendering:pixelated; margin:12px 0; }
+  .help-card h4 { margin:18px 0 6px; }
   .help-card h3 { font:700 24px/1 Georgia,serif; margin:0 0 10px; }
   .help-card p { line-height:1.45; }
   .help-card .hint { font-size:12px; color:#55615c; }
@@ -249,11 +261,6 @@
   <div class="audio-heading"><button id="audioClose" type="button" aria-label="Back to file">&#x2039;</button><strong id="audioName"></strong></div>
   <p id="audioDetails"></p>
   <audio id="audioPreview" controls preload="metadata"></audio>
-  <div class="pitch-meter" aria-label="Detected pitch">
-    <div id="pitchOutput" class="pitch-meter-output">Pitch: —</div>
-    <div class="pitch-scale" aria-hidden="true"><span id="pitchNeedle" class="pitch-needle">▼</span></div>
-    <div class="pitch-labels" aria-hidden="true"><span>−50 cents</span><span>in tune</span><span>+50 cents</span></div>
-  </div>
   <label for="audioTarget">Original pitch at tracker note:</label>
   <select id="audioTarget">
     <option value="8287">C-2 · 8,287 Hz</option>
@@ -294,14 +301,56 @@
 </section>
 <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
   <div class="help-card"><h3>Touch keyboard</h3><p>Tap F1 for the low octave or F2 for the high octave.</p><div id="keyboardMap" class="keyboard-map" aria-label="Touch keyboard note map"></div><p class="hint">Dark keys are sharps. Each row pair spans an octave.</p></div>
-  <div class="help-card"><h3>Start here</h3><div id="basicHelp" class="shortcut-list"></div><p class="hint">Tap CTRL or SHIFT, then the next key. F3–F5 use the tracker’s current selection and screen.</p></div>
+  <div class="help-card"><h3>Start here</h3><div id="basicHelp" class="shortcut-list"></div><p class="hint">Tap ALT, CTRL or SHIFT to latch; tap again to cancel. Other keys act when released and consume the modifiers. ESC clears them. Modifiers can be combined.</p></div>
   <div class="help-card"><h3>SHIFT + key</h3><div id="shiftHelp" class="shortcut-list"></div></div>
   <div class="help-card"><h3>CTRL + key</h3><div id="ctrlHelp" class="shortcut-list"></div></div>
+  <div class="help-card"><h3>ALT + key</h3><div id="altHelp" class="shortcut-list"></div></div>
   <div class="help-card"><h3>Effect commands</h3><p>Tap a command for its explanation and example. Enter three characters in the effect column.</p><p class="hint">Values use hexadecimal: 0–9 then A–F. One row contains several ticks; Fxx controls their timing. Dxx uses a decimal row number.</p><div id="effectHelp" class="effect-list"></div></div>
   <div class="help-card"><h3>Extended E commands</h3><div id="extendedHelp" class="effect-list"></div></div>
   <div class="help-card"><h3>Command details</h3><div id="commandDetails"></div></div>
+  <div class="help-card" id="edit-op-guide">
+    <h3>Edit Op.</h3>
+    <p>Tap <b>EDIT OP.</b> in the tracker to open these tools. The buttons on the right select page <b>1</b>, <b>2</b> or <b>3</b>; <b>E</b> closes the panel. Tap the title bar to change the letter in its top-right corner.</p>
+    <h4>1 · Transpose</h4>
+    <img class="editop-image" src="help-images/transpose.png" alt="Edit Op. page 1: track and pattern transpose controls">
+    <p><b>S</b> changes only notes using the currently selected sample. <b>A</b> changes notes using all samples. <b>TRACK</b> affects the current channel; <b>PATTERN</b> affects all four channels. <b>NOTE UP / DOWN</b> moves one semitone; <b>OCTAVE UP / DOWN</b> moves twelve semitones. Notes outside the tracker’s range may be left unchanged or deleted, depending on the TransDel setting.</p>
+    <h4>2 · Record and samples</h4>
+    <img class="editop-image" src="help-images/record-samples.png" alt="Edit Op. page 2: record settings and sample operations">
+    <p>The title-bar toggle selects <b>T</b> (current track), <b>P</b> (whole pattern), or <b>S</b> (sample slots). In T and P, COPY replaces sample numbers in existing notes and EXCHGE swaps sample numbers; neither copies pattern notes. In S, COPY copies a sample slot and EXCHGE swaps two sample slots.</p>
+    <div class="help-line"><code>FROM / TO</code><span>Choose sample numbers using the arrows. Tapping FROM or TO sets it to the currently selected sample. Sample slots are 01–1F; 00 is not a sample slot.</span></div>
+    <div class="help-line"><code>DELETE</code><span>Clears notes using the current sample from the current track in T, or from the whole pattern in P or S.</span></div>
+    <div class="help-line"><code>KILL</code><span>Deletes the current sample and resets its settings, after confirmation.</span></div>
+    <div class="help-line"><code>RECORD</code><span>PATT records within the current pattern; SONG follows the song order.</span></div>
+    <div class="help-line"><code>QUANTIZE</code><span>Aligns notes entered during recording: 00 turns it off, 01 rounds to a row, and larger numbers use wider row intervals. It does not set the edit step.</span></div>
+    <div class="help-line"><code>METRO</code><span>Sets the metronome interval and channel; it uses sample 1F. Set either number to 00 to turn it off.</span></div>
+    <div class="help-line"><code>KEYS</code><span>SINGLE plays on the current channel; MULTI cycles through channels as you play notes.</span></div>
+    <h4>3 · Sample editor</h4>
+    <img class="editop-image" src="help-images/sample-editor.png" alt="Edit Op. page 3: sample editor effects">
+    <p><b>H</b> halves the level for many effects to reduce clipping; <b>C</b> keeps the full level and can clip. Effects edit the selected sample. Some use a marked range; others affect the whole sample.</p>
+    <div class="help-line"><code>MIX</code><span>Combine two sample slots into a destination slot.</span></div>
+    <div class="help-line"><code>ECHO</code><span>Add echo; POS sets its delay. The echo stays within the sample’s existing length.</span></div>
+    <div class="help-line"><code>BOOST / FILTER</code><span>Increase / reduce treble.</span></div>
+    <div class="help-line"><code>X-FADE</code><span>Mix the sample with a reversed copy; useful for some loops.</span></div>
+    <div class="help-line"><code>BACKWD</code><span>Reverse the current sample.</span></div>
+    <div class="help-line"><code>UPSAMP / DNSAMP</code><span>Halve / double the sample length and raise / lower its pitch by an octave. Long downsampled samples can be truncated.</span></div>
+    <div class="help-line"><code>POS / MOD</code><span>POS sets a sample position used by effects; MOD sets modulation speed and can apply modulation.</span></div>
+    <div class="help-line"><code>CB</code><span>Cut the beginning of the sample up to POS.</span></div>
+    <div class="help-line"><code>CHORD</code><span>Open the sample chord editor.</span></div>
+    <div class="help-line"><code>FU / FD</code><span>Fade up to POS / fade down from POS.</span></div>
+    <div class="help-line"><code>VOL</code><span>Set a percentage with the arrows, then tap VOL to change the sample audio.</span></div>
+    <h4>Make a reversed copy</h4>
+    <p>On page 2, select <b>S</b>, set FROM to your original sample and TO to an empty sample slot, then tap <b>COPY</b>. Select the destination sample in the tracker, open page 3, and tap <b>BACKWD</b>. Save the module to keep both samples.</p>
+  </div>
 </section>
 <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+<div class="settings-card">
+  <h2>Scale guide</h2>
+  <label class="scale-enable"><input id="scaleEnabled" type="checkbox"> Highlight notes on touch keys</label>
+  <div class="scale-fields"><label>Root<select id="scaleRoot"></select></label><label>Scale<select id="scaleMode"></select></label></div>
+  <div id="scalePiano" class="scale-piano" aria-label="Scale notes on a piano"></div>
+  <p class="hint">Orange: root · Blue: other scale notes. Outlines are only a guide.</p>
+  <div id="scaleChords" class="scale-chords" aria-label="Diatonic triads"></div>
+</div>
 <div class="settings-card">
 <h2>Google Drive</h2><p>Back up your files and samples to Google Drive.</p>
 <button id="driveConnectBtn" aria-label="Connect Google Drive">Connect Drive</button>
@@ -334,7 +383,7 @@
 <input type="file" id="fileInput" multiple hidden>
 </main>
 
-<script src="pitch.js"></script>
+<script src="scales.js"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -367,6 +416,42 @@ let currentDir = CONFIG.MOUNT;   // absolute path, always under MOUNT
 let dbPromise = null;
 
 const $ = (id) => document.getElementById(id);
+for (const root of PT2Scales.roots) { const o = document.createElement('option'); o.value = o.textContent = root; $('scaleRoot').appendChild(o); }
+for (const [key, mode] of Object.entries(PT2Scales.modes)) { const o = document.createElement('option'); o.value = key; o.textContent = mode.label; $('scaleMode').appendChild(o); }
+function renderScaleGuide(settings) {
+  $('scaleEnabled').checked = settings.enabled;
+  $('scaleRoot').value = settings.root; $('scaleMode').value = settings.mode;
+  const scale = PT2Scales.make(settings), byPC = new Map(scale.notes.map((n,i) => [n.pc, {note:n, chord:scale.chords[i]}]));
+  const piano = $('scalePiano'); piano.replaceChildren();
+  function pianoKey(pitch, black, position) {
+    const key = document.createElement('div'), entry = byPC.get(pitch);
+    key.className = (black ? 'scale-black' : 'scale-white') + (entry ? pitch === scale.tonic ? ' tonic' : ' in-scale' : '');
+    if (black) key.style.left = position + '%';
+    const label = document.createElement('span'); label.textContent = entry ? entry.note.name : ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][pitch]; key.appendChild(label);
+    if (entry) { const num = document.createElement('small'); num.textContent = entry.chord.numeral; key.appendChild(num); }
+    piano.appendChild(key);
+  }
+  [0,2,4,5,7,9,11].forEach(pc => pianoKey(pc, false));
+  [1,3,6,8,10].forEach((pc,i) => pianoKey(pc, true, [1,2,4,5,6][i] * 100 / 7));
+  const chords = $('scaleChords'); chords.replaceChildren();
+  for (const chord of scale.chords) {
+    const box = document.createElement('div'); box.className = 'scale-chord';
+    const name = document.createElement('strong'); name.textContent = chord.numeral + ' · ' + chord.name;
+    const notes = document.createElement('small'); notes.textContent = chord.notes.join(' ');
+    box.append(name, notes); chords.appendChild(box);
+  }
+}
+function changeScaleGuide() {
+  const settings = {enabled:$('scaleEnabled').checked,root:$('scaleRoot').value,mode:$('scaleMode').value};
+  PT2Scales.save(settings); renderScaleGuide(settings);
+  if (window.parent !== window) window.parent.postMessage({type:'pt2-scale-guide', settings}, location.origin);
+}
+['scaleEnabled','scaleRoot','scaleMode'].forEach(id => $(id).addEventListener('change', () => {
+  if (id !== 'scaleEnabled') $('scaleEnabled').checked = true;
+  changeScaleGuide();
+}));
+window.addEventListener('storage', event => { if (event.key === PT2Scales.STORAGE_KEY) renderScaleGuide(PT2Scales.load()); });
+renderScaleGuide(PT2Scales.load());
 const statusEl = $('status');
 $('driveOrigin').textContent = location.origin;
 function selectTab(name) {
@@ -412,10 +497,12 @@ function helpLines(id, entries) {
 helpLines('basicHelp', [
   ['☰','Open this toolkit'], ['ESC','Close tracker panels'], ['F1 / F2','Select low / high octave'],
   ['F3 / F4 / F5','Cut / copy / paste in the sampler'], ['SPACE','Toggle edit / stop'],
+  ['F6 / F7 / F8 / F9 / F10','Jump to saved rows (initially 00 / 16 / 32 / 48 / 63)'],
   ['↑ ↓ ← →','Move the pattern cursor'], ['RET / BCS','Step forward / backward'], ['DEL','Delete the current note']
 ]);
 helpLines('shiftHelp', [
   ['SHIFT + F3','Cut current channel'], ['SHIFT + F4','Copy current channel'], ['SHIFT + F5','Paste channel'],
+  ['SHIFT + F6–F10','Set the corresponding saved row'],
   ['SHIFT + ← / →','Previous / next song position'], ['SHIFT + ↑ / ↓','Move rows faster'],
   ['SHIFT + RET','Insert a row; move following notes down'], ['SHIFT + BCS','Delete row above; move following notes up'],
   ['SHIFT + DEL','Delete note and command'], ['SHIFT + 0–9','Store current effect in that macro slot'],
@@ -436,6 +523,24 @@ helpLines('ctrlHelp', [
   ['CTRL + T','Swap channels'], ['CTRL + U','Swap with one-level pattern undo buffer'], ['CTRL + V','Paste sample selection in sampler'],
   ['CTRL + W','Polyphonize block'], ['CTRL + X','Cut block; sampler: cut selection'], ['CTRL + Y','Reverse marked block'],
   ['CTRL + Z','Restore effects; sampler: restore sample']
+]);
+helpLines('altHelp', [
+  ['ALT + F3 / F4 / F5','Cut / copy / paste the entire pattern; paste replaces the destination'],
+  ['ALT + F6–F10','Play the current pattern from the corresponding saved row'],
+  ['ALT + ← / →','Select previous / next pattern for editing'],
+  ['ALT + RET','Insert a row in all four channels'],
+  ['ALT + DEL','Clear the current effect command and parameter'],
+  ['ALT + 0–9','Insert a stored effect in edit mode; in idle mode ALT + 1–4 changes multikey settings'],
+  ['ALT + B','Boost current sample'], ['ALT + F','Filter current sample'],
+  ['ALT + D','Open / close Disk Op.'], ['ALT + E','Open or cycle Edit Op. pages'],
+  ['ALT + G','Toggle pattern / song record mode'], ['ALT + I','Toggle automatic insert'],
+  ['ALT + K','Clear notes using the current sample in this channel'],
+  ['ALT + M','Toggle metronome'], ['ALT + SHIFT + M','Set metronome to current channel'],
+  ['ALT + P','Open / close Position Editor'], ['ALT + Q','Quit (asks first)'],
+  ['ALT + R','Resample the current sample (asks first)'], ['ALT + S','Open sampler'],
+  ['ALT + T','Toggle tuning tone'], ['ALT + X / C / V','Toggle channels 2 / 3 / 4'],
+  ['ALT + Y','Save all samples (asks first)'], ['ALT + SHIFT + Z','Play marked sampler range'],
+  ['ALT + SHIFT + arrows','Adjust marked sampler range']
 ]);
 const commands = [
   ['0','0xy','Arpeggio','Cycle rapidly between the current note and notes x and y semitones above it. 000 has no arpeggio.','047 on C produces C, E and G.'],
@@ -759,57 +864,6 @@ function setActionIcon(button, icon, label) {
 }
 let audioItem = null;
 let audioURL = null;
-let pitchBuffer = null, pitchTimer = null, pitchGeneration = 0, lastPitch = null;
-function updatePitchMeter() {
-  if (!pitchBuffer) return;
-  const rate = pitchBuffer.sampleRate, channel = pitchBuffer.getChannelData(0);
-  const size = Math.min(channel.length, 4096);
-  const center = Math.floor($('audioPreview').currentTime * rate);
-  const start = Math.max(0, Math.min(channel.length - size, center - Math.floor(size / 2)));
-  const hz = detectPitch(channel.subarray(start, start + size), rate);
-  if (!hz) {
-    $('pitchOutput').textContent = lastPitch ? lastPitch.text + ' (last detected)' : 'No clear pitch at this position';
-    $('pitchNeedle').hidden = !lastPitch;
-    return;
-  }
-  const midi = 69 + 12 * Math.log2(hz / 440), nearest = Math.round(midi);
-  const cents = Math.round((midi - nearest) * 100);
-  const names = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
-  lastPitch = { text: names[(nearest % 12 + 12) % 12] + (Math.floor(nearest / 12) - 1) + ' · ' + hz.toFixed(1) + ' Hz · ' + (cents > 0 ? '+' : '') + cents + ' cents' };
-  $('pitchOutput').textContent = lastPitch.text;
-  $('pitchNeedle').hidden = false;
-  $('pitchNeedle').style.left = (50 + Math.max(-50, Math.min(50, cents))) + '%';
-}
-async function preparePitchMeter(item) {
-  const generation = ++pitchGeneration;
-  pitchBuffer = null;
-  lastPitch = null;
-  $('pitchOutput').textContent = 'Analyzing…';
-  $('pitchNeedle').hidden = true;
-  let context;
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass || typeof detectPitch !== 'function') throw new Error('Unavailable');
-    context = new AudioContextClass();
-    const bytes = item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength);
-    const buffer = await context.decodeAudioData(bytes);
-    if (generation !== pitchGeneration) return;
-    pitchBuffer = buffer;
-    updatePitchMeter();
-  } catch (_) {
-    if (generation === pitchGeneration) $('pitchOutput').textContent = 'Pitch unavailable';
-  } finally {
-    if (context && context.state !== 'closed') context.close().catch(() => {});
-  }
-}
-const audioPreview = $('audioPreview');
-audioPreview.addEventListener('play', () => {
-  clearInterval(pitchTimer);
-  updatePitchMeter();
-  pitchTimer = setInterval(updatePitchMeter, 150);
-});
-audioPreview.addEventListener('pause', () => { clearInterval(pitchTimer); pitchTimer = null; updatePitchMeter(); });
-audioPreview.addEventListener('seeked', () => { lastPitch = null; updatePitchMeter(); });
 let inlinePreview = null, inlinePreviewURL = null, inlinePreviewButton = null;
 function stopInlineAudio() {
   if (inlinePreview) inlinePreview.pause();
@@ -836,8 +890,6 @@ function playInlineAudio(item, button) {
 function closeAudioTools() {
   stopInlineAudio();
   $('audioPreview').pause();
-  ++pitchGeneration;
-  clearInterval(pitchTimer); pitchTimer = null; pitchBuffer = null; lastPitch = null;
   $('audioPreview').removeAttribute('src');
   if (audioURL) URL.revokeObjectURL(audioURL);
   audioURL = null;
@@ -877,7 +929,6 @@ async function openAudioTools(item) {
     $('audioPreview').src = audioURL;
     $('audioMessage').textContent = '';
     if (!attachAudioTools(item.key)) throw new Error('The file is no longer in this folder.');
-    preparePitchMeter(audioItem);
     $('audioTools').scrollIntoView({block:'nearest'});
   } catch (e) { setStatus('Cannot open audio: ' + e.message, true); }
 }

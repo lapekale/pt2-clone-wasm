@@ -14,8 +14,8 @@
   with the bars off the tracker fills the whole screen.
 
   How input reaches pt2 (no C changes):
-  - Keys: one synthetic KeyboardEvent (keydown on press, keyup on
-    release) dispatched on the canvas with bubbles:true, so it travels
+  - Keys: a synthetic key press dispatched on touch release on the
+    canvas with bubbles:true, so it travels
     canvas -> document -> window and hits whichever target Emscripten's
     SDL2 listens on, exactly once. `key`, `code`, `keyCode` and `which`
     are all set; SDL2 maps `code` (e.g. KeyQ, Digit2, Space) to its
@@ -23,11 +23,10 @@
   - Piano keys are the two 12-key octaves q2w3er / 5t6y7u / zsxdcv /
     gbh njm (higher notes higher on screen), same split as OctaMEDIC.
   - F-keys: F1/F2 (octave low/high), F3/F4/F5 are function keys.
-  - CTRL and SHIFT are modal: press once to latch (highlighted),
+  - ALT, CTRL and SHIFT are modal: press once to latch (highlighted),
     the next key press sends the combined keystroke and unlatches.
-  - Keys are momentary: keydown on press, keyup after 100 ms at the
-    latest (or on release). pt2 repeats a held key after 17 frames,
-    so a plain touch tap used to issue a bunch of keystrokes.
+  - Touch modifiers latch on press; ordinary keys act on release.
+    Synthetic key presses are short to avoid unwanted key repeat.
   - Mouse: the web defaults run pt2 with HWMOUSE=FALSE, so pt2 draws
     its own software pointer sprite inside the tracker window — the
     same bitmap as the hardware cursor, in the mode colour (grey idle,
@@ -153,7 +152,7 @@
   #toast.hidden { opacity: 0; }
   /* side bars */
   .bar {
-    display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 6fr) repeat(4, minmax(0, 1fr));
+    display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)) minmax(0, 6fr) repeat(4, minmax(0, 1fr));
     gap: var(--control-gap); padding: var(--control-gap);
     min-width: 0; min-height: 0; background: #000;
   }
@@ -167,14 +166,17 @@
     font-family: "Courier New", Courier, monospace; font-weight: bold;
     border: 0; border-radius: 2px; padding: 0; margin: 0; cursor: pointer;
     touch-action: none; -webkit-tap-highlight-color: transparent;
+    transition: filter 500ms ease;
   }
   .key.white { background: #c9c9d2; color: #14141c; }
   .key.black { background: #6e6e7c; color: #ececf2; }
   .key.fill  { background: #a9a9b6; color: #14141c; }
+  .key.scale-tone { box-shadow: inset 0 0 0 3px #258fcf; }
+  .key.scale-tonic { box-shadow: inset 0 0 0 3px #ec892f; }
   .btn       { background: #a9a9b6; color: #14141c; }
   #files-open { background: #d2aa54; color: #17130b; }
-  .key.pressed, .btn.pressed { filter: brightness(1.45) saturate(0.7); }
-  .key.pressed.black, .btn.pressed { filter: brightness(1.6); }
+  .key.pressed, .btn.pressed, .key:active, .btn:active { filter: brightness(1.45) saturate(0.7); transition-duration: 0s; }
+  .key.pressed.black, .key.black:active, .btn.pressed, .btn:active { filter: brightness(1.6); }
   /* D-pad arrows are inline SVG, not font glyphs: Courier's arrow
      glyphs are thin single-stroke lines and bold barely thickens
      them, so they looked skinny next to the bold labels. A filled
@@ -185,7 +187,7 @@
   .arr-left { transform: rotate(-90deg); }
   .arr-right { transform: rotate(90deg); }
   /* joystick zone (right bar bottom) */
-  #stick-zone { grid-row: 3 / 7; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; }
+  #stick-zone { grid-row: 4 / 8; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; }
   #stick {
     position: relative; background: #6e6e7c;
     clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
@@ -228,10 +230,15 @@
         <button class="btn" data-key="F1">F1</button>
         <button class="btn" data-key="F2">F2</button>
       </div>
-      <div class="piano" id="piano-left"></div>
-      <div class="btnrow c2" id="files-space-row" style="grid-template-columns:1fr 2fr">
+      <div class="btnrow c3">
         <button class="btn" data-key="ESC">ESC</button>
-        <button class="btn" data-key="SPACE">SPACE</button>
+        <button class="btn" data-key="F6">F6</button>
+        <button class="btn" data-key="F7">F7</button>
+      </div>
+      <div class="piano" id="piano-left"></div>
+      <div class="btnrow c3" id="files-space-row">
+        <button class="btn" id="alt-key" type="button" aria-pressed="false">ALT</button>
+        <button class="btn" data-key="SPACE" style="grid-column: span 2">SPACE</button>
       </div>
       <div class="btnrow c3">
         <button class="btn" id="ctrl-key" type="button" aria-pressed="false">CTRL</button>
@@ -261,6 +268,11 @@
         <button class="btn" data-key="F4">F4</button>
         <button class="btn" data-key="F5">F5</button>
       </div>
+      <div class="btnrow c3">
+        <button class="btn" data-key="F8">F8</button>
+        <button class="btn" data-key="F9">F9</button>
+        <button class="btn" data-key="F10">F10</button>
+      </div>
       <div class="piano" id="piano-right"></div>
       <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
     </div>
@@ -271,6 +283,7 @@
 <button type="button" id="refresh-app" hidden>Refresh</button>
 <div id="files-overlay" hidden><section id="files-window" role="dialog" aria-modal="true" aria-labelledby="files-title"><div id="files-titlebar"><span id="files-title">Files</span><button id="files-close" type="button" aria-label="Close files">×</button></div><iframe id="files-frame" title="File manager"></iframe></section></div>
 
+<script src="scales.js"></script>
 <script type="text/javascript">
 'use strict';
 /* Keep a bounded history even while the log panel is hidden. */
@@ -320,6 +333,7 @@ window.addEventListener('message', function (event) {
   if (event.origin !== location.origin || event.source !== filesFrame.contentWindow || !event.data) return;
   if (event.data.type === 'pt2-files-close') closeFiles();
   if (event.data.type === 'pt2-app-refresh' && installedApp) refreshButton.click();
+  if (event.data.type === 'pt2-scale-guide' && PT2Scales.valid(event.data.settings)) applyScaleGuide(event.data.settings);
 });
 window.addEventListener('keydown', function (event) {
   if (event.key === 'Escape' && !filesOverlay.hidden) { event.preventDefault(); event.stopImmediatePropagation(); closeFiles(); }
@@ -425,6 +439,11 @@ var KEYMAP = {
   'F3': { key: 'F3', code: 'F3', keyCode: 114 },
   'F4': { key: 'F4', code: 'F4', keyCode: 115 },
   'F5': { key: 'F5', code: 'F5', keyCode: 116 },
+  'F6': { key: 'F6', code: 'F6', keyCode: 117 },
+  'F7': { key: 'F7', code: 'F7', keyCode: 118 },
+  'F8': { key: 'F8', code: 'F8', keyCode: 119 },
+  'F9': { key: 'F9', code: 'F9', keyCode: 120 },
+  'F10': { key: 'F10', code: 'F10', keyCode: 121 },
 };
 'abcdefghijklmnopqrstuvwxyz'.split('').forEach(function (ch) {
   KEYMAP[ch.toUpperCase()] = {
@@ -467,23 +486,47 @@ function buildPiano(el, rows) {
 buildPiano(document.getElementById('piano-left'), LEFT_KEYS);
 buildPiano(document.getElementById('piano-right'), RIGHT_KEYS);
 
+/* Pitch classes repeat across octaves; the upper extra keys exist only in F1. */
+var scaleKeyNotes = { Z:0,S:1,X:2,D:3,C:4,V:5,G:6,B:7,H:8,N:9,J:10,M:11,Q:0,'2':1,W:2,'3':3,E:4,R:5,'5':6,T:7,'6':8,Y:9,'7':10,U:11,I:0,'9':1,O:2,'0':3,P:4,L:1 };
+var highOnlyInvalid = { I:1,'9':1,O:1,'0':1,P:1,L:1 };
+var scaleOctaveHigh = true; // editor.keyOctave starts at OCTAVE_HIGH (zero)
+var activeScaleGuide = PT2Scales.load();
+function applyScaleGuide(settings) {
+  activeScaleGuide = settings;
+  var scale = PT2Scales.make(settings);
+  var pitches = scale && settings.enabled ? scale.notes.map(function (note) { return note.pc; }) : [];
+  document.querySelectorAll('.piano .key').forEach(function (key) {
+    var label = key.dataset.key, note = scaleKeyNotes[label];
+    var validNote = note !== undefined && !(scaleOctaveHigh && highOnlyInvalid[label]);
+    key.classList.toggle('scale-tonic', validNote && pitches.indexOf(note) !== -1 && note === scale.tonic);
+    key.classList.toggle('scale-tone', validNote && pitches.indexOf(note) !== -1 && note !== scale.tonic);
+  });
+}
+window.addEventListener('storage', function (event) { if (event.key === PT2Scales.STORAGE_KEY) applyScaleGuide(PT2Scales.load()); });
+window.addEventListener('keydown', function (event) {
+  if (!filesOverlay.hidden || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.code === 'F1' || event.code === 'F2') {
+    scaleOctaveHigh = event.code === 'F2';
+    applyScaleGuide(activeScaleGuide);
+  }
+});
+applyScaleGuide(activeScaleGuide);
+
 /* ---- synthetic key injection ------------------------------------------
    One dispatch on the canvas, bubbles:true: it passes canvas -> document
    -> window, so it reaches SDL2 whichever of those it listens on, and
    only once (dispatching on several targets would double-toggle keys
    like SPACE). */
-var heldKeys = {}; /* pointerId -> {spec, el, timer, released} */
-/* pt2 has its own key repeat (KEYB_REPEAT_DELAY 17 frames in
-   pt2_keyboard.c): a key held down re-fires. A touch tap easily lasts
-   long enough for that, so every tap issued a bunch of keystrokes.
-   Overlay presses are therefore momentary: keydown now, keyup after
-   100 ms at the latest (or on pointer-up if that comes first), well
-   under the repeat delay, so one tap is exactly one keystroke. */
-var KEY_TAP_MS = 100;
+/* Each touch is tracked independently; ordinary keys act on release. */
+var heldKeys = {};
+var pendingStrokes = [];
+var strokeRunning = false;
 var shiftLatched = false;
 var shiftButton = document.getElementById('shift-key');
 var ctrlLatched = false;
 var ctrlButton = document.getElementById('ctrl-key');
+var altLatched = false;
+var altButton = document.getElementById('alt-key');
 function sendKeyEvent(type, spec) {
   var init = {
     key: spec.key, code: spec.code, keyCode: spec.keyCode, which: spec.keyCode,
@@ -519,81 +562,183 @@ function keyUp(spec) { sendKeyEvent('keyup', spec); }
 function focusCanvas() {
   try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); }
 }
-function setShift(on) {
+var sentModifiers = { shift:false, ctrl:false, alt:false };
+function syncModifiers(target) {
+  var defs = { shift:{key:"Shift",code:"ShiftLeft",keyCode:16}, ctrl:{key:"Control",code:"ControlLeft",keyCode:17}, alt:{key:"Alt",code:"AltLeft",keyCode:18} };
+  ["shift", "ctrl", "alt"].forEach(function (name) {
+    if (sentModifiers[name] && !target[name]) {
+      sentModifiers[name] = false;
+      sendKeyEvent("keyup", Object.assign({}, defs[name], sentModifiers));
+    }
+  });
+  ["shift", "ctrl", "alt"].forEach(function (name) {
+    if (!sentModifiers[name] && target[name]) {
+      sentModifiers[name] = true;
+      sendKeyEvent("keydown", Object.assign({}, defs[name], sentModifiers));
+    }
+  });
+}
+function latchedModifiers() { return { shift:shiftLatched, ctrl:ctrlLatched, alt:altLatched }; }
+function syncLatchedModifiers() { if (!strokeRunning) syncModifiers(latchedModifiers()); }
+function setShift(on, defer) {
   if (shiftLatched === on) return;
   shiftLatched = on;
   shiftButton.classList.toggle('pressed', on);
   shiftButton.setAttribute('aria-pressed', String(on));
-  sendKeyEvent(on ? 'keydown' : 'keyup', { key:'Shift', code:'ShiftLeft', keyCode:16, shift:on });
+  if (!defer) syncLatchedModifiers();
 }
-function setCtrl(on) {
+function setCtrl(on, defer) {
   if (ctrlLatched === on) return;
   ctrlLatched = on;
   ctrlButton.classList.toggle('pressed', on);
   ctrlButton.setAttribute('aria-pressed', String(on));
-  sendKeyEvent(on ? 'keydown' : 'keyup', { key:'Control', code:'ControlLeft', keyCode:17, ctrl:true });
+  if (!defer) syncLatchedModifiers();
 }
-ctrlButton.addEventListener('pointerdown', function (event) {
-  event.preventDefault();
-  focusCanvas();
-  setCtrl(!ctrlLatched);
+function setAlt(on, defer) {
+  if (altLatched === on) return;
+  altLatched = on;
+  altButton.classList.toggle('pressed', on);
+  altButton.setAttribute('aria-pressed', String(on));
+  if (!defer) syncLatchedModifiers();
+}
+/* Touch Events expose every changed finger, including secondary fingers on iOS.
+   Pointer events remain the mouse/pen fallback and must not duplicate touches. */
+var heldModifiers = {};
+function modifierSet(name, on, defer) {
+  if (name === 'shift') setShift(on, defer);
+  else if (name === 'ctrl') setCtrl(on, defer);
+  else setAlt(on, defer);
+}
+function beginModifier(id, name) {
+  if (heldModifiers[id]) return;
+  var on = !latchedModifiers()[name];
+  heldModifiers[id] = { name:name, used:false, active:on };
+  modifierSet(name, on);
+}
+function endModifier(id, cancelled) {
+  var held = heldModifiers[id];
+  if (!held) return;
+  delete heldModifiers[id];
+  if (held.active && (held.used || cancelled)) modifierSet(held.name, false);
+}
+function bindModifier(button, name) {
+  button.addEventListener('touchstart', function (event) {
+    event.preventDefault();
+    for (var i = 0; i < event.changedTouches.length; i++)
+      beginModifier('touch:' + event.changedTouches[i].identifier, name);
+  }, { passive:false });
+  button.addEventListener('pointerdown', function (event) {
+    if (event.pointerType === 'touch') return;
+    event.preventDefault();
+    focusCanvas();
+    beginModifier('pointer:' + event.pointerId, name);
+    try { button.setPointerCapture(event.pointerId); } catch (err) {}
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (type) {
+    button.addEventListener(type, function (event) {
+      if (event.pointerType !== 'touch') endModifier('pointer:' + event.pointerId, type !== 'pointerup');
+    });
+  });
+}
+bindModifier(altButton, 'alt');
+bindModifier(ctrlButton, 'ctrl');
+bindModifier(shiftButton, 'shift');
+function clearModifiers(defer) {
+  Object.keys(heldModifiers).forEach(function (id) { heldModifiers[id].active = false; });
+  setShift(false, true); setCtrl(false, true); setAlt(false, true);
+  if (!defer) syncLatchedModifiers();
+}
+/* Keep synthetic modifiers down while SDL processes the key event. Queue
+   rapid releases so a following key cannot inherit the previous modifier. */
+function sendNextStroke() {
+  if (strokeRunning || pendingStrokes.length === 0) return;
+  strokeRunning = true;
+  var stroke = pendingStrokes.shift(), spec = stroke.spec, mods = stroke.mods;
+  syncModifiers(mods);
+  keyDown(spec);
+  setTimeout(function () {
+    keyUp(spec);
+    setTimeout(function () {
+      strokeRunning = false;
+      if (pendingStrokes.length) sendNextStroke();
+      else syncLatchedModifiers();
+    }, 50);
+  }, 35);
+}
+function queueStroke(spec, mods) {
+  if (spec.code === 'Escape') {
+    mods = { shift:false, ctrl:false, alt:false };
+    clearModifiers(true);
+  } else {
+    ['shift', 'ctrl', 'alt'].forEach(function (name) {
+      var stillHeld = Object.keys(heldModifiers).some(function (id) {
+        var held = heldModifiers[id];
+        return held.name === name && held.active && held.used;
+      });
+      if (mods[name] && !stillHeld) modifierSet(name, false, true);
+    });
+  }
+  var activeSpec = Object.assign({}, spec, mods);
+  if (mods.shift && spec.key.length === 1) activeSpec.key = spec.key.toUpperCase();
+  pendingStrokes.push({ spec:activeSpec, mods:mods });
+  sendNextStroke();
+}
+window.addEventListener('blur', function () {
+  clearModifiers();
+  Object.keys(heldKeys).forEach(function (id) { heldKeys[id].el.classList.remove('pressed'); });
+  heldKeys = {};
+  heldModifiers = {};
+});
+window.addEventListener('keydown', function (event) {
+  if (event.isTrusted && event.code === 'Escape') clearModifiers();
 });
 
-shiftButton.addEventListener('pointerdown', function (event) {
-  event.preventDefault();
-  focusCanvas();
-  setShift(!shiftLatched);
-});
-window.addEventListener('blur', function () { setShift(false); setCtrl(false); });
-
+function beginHeldKey(id, el, spec) {
+  if (heldKeys[id]) return;
+  var mods = latchedModifiers();
+  Object.keys(heldModifiers).forEach(function (key) {
+    var modifier = heldModifiers[key];
+    if (modifier.active && mods[modifier.name]) modifier.used = true;
+  });
+  heldKeys[id] = { spec:spec, el:el, mods:mods };
+  el.classList.add('pressed');
+}
+function finishHeldKey(id, trigger) {
+  var held = heldKeys[id];
+  if (!held) return;
+  delete heldKeys[id];
+  if (!Object.keys(heldKeys).some(function (other) { return heldKeys[other].el === held.el; })) held.el.classList.remove('pressed');
+  if (trigger) queueStroke(held.spec, held.mods);
+}
 document.querySelectorAll('.key, .btn:not(.block-shortcut)').forEach(function (el) {
   var spec = KEYMAP[el.dataset.key];
   if (!spec) return;
-  el.addEventListener('pointerdown', function (e) {
-    e.preventDefault();
+  el.addEventListener('touchstart', function (event) {
+    event.preventDefault();
+    for (var i = 0; i < event.changedTouches.length; i++)
+      beginHeldKey('touch:' + event.changedTouches[i].identifier, el, spec);
+  }, { passive:false });
+  el.addEventListener('pointerdown', function (event) {
+    if (event.pointerType === 'touch') return;
+    event.preventDefault();
     focusCanvas();
-    if (heldKeys[e.pointerId]) return;
-    var pid = e.pointerId;
-    var shifted = shiftLatched;
-    var ctrled = ctrlLatched;
-    var activeSpec = spec;
-    if (shifted) {
-      activeSpec = Object.assign({}, activeSpec, { shift:true, key:spec.key.length === 1 ? spec.key.toUpperCase() : spec.key });
-    }
-    if (ctrled) {
-      activeSpec = Object.assign({}, activeSpec, { ctrl:true });
-    }
-    var held = { spec: activeSpec, el: el, released: false, timer: 0, shifted: shifted, ctrled: ctrled };
-    held.timer = setTimeout(function () {
-      if (heldKeys[pid] === held && !held.released) {
-        held.released = true;
-        keyUp(held.spec);
-        if (held.shifted) setTimeout(function () { setShift(false); }, 80);
-        if (held.ctrled) setTimeout(function () { setCtrl(false); }, 80);
-      }
-    }, KEY_TAP_MS);
-    heldKeys[pid] = held;
-    el.classList.add('pressed');
-    try { el.setPointerCapture(pid); } catch (err) {}
-    keyDown(activeSpec);
+    beginHeldKey('pointer:' + event.pointerId, el, spec);
+    try { el.setPointerCapture(event.pointerId); } catch (err) {}
   });
-  function release(e) {
-    var held = heldKeys[e.pointerId];
-    if (!held) return;
-    clearTimeout(held.timer);
-    delete heldKeys[e.pointerId];
-    held.el.classList.remove('pressed');
-    if (!held.released) {
-      keyUp(held.spec);
-      if (held.shifted) setTimeout(function () { setShift(false); }, 80);
-      if (held.ctrled) setTimeout(function () { setCtrl(false); }, 80);
-    }
+  function finish(event, trigger) {
+    if (event.pointerType !== 'touch') finishHeldKey('pointer:' + event.pointerId, trigger);
   }
-  el.addEventListener('pointerup', release);
-  el.addEventListener('pointercancel', release);
-  el.addEventListener('lostpointercapture', release);
-  el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  el.addEventListener('pointerup', function (event) { finish(event, true); });
+  el.addEventListener('pointercancel', function (event) { finish(event, false); });
+  el.addEventListener('lostpointercapture', function (event) { finish(event, false); });
+  el.addEventListener('contextmenu', function (event) { event.preventDefault(); });
 });
+function finishTouches(event, trigger) {
+  for (var i = 0; i < event.changedTouches.length; i++)
+    { var id = 'touch:' + event.changedTouches[i].identifier; finishHeldKey(id, trigger); endModifier(id, !trigger); }
+}
+document.addEventListener('touchend', function (event) { finishTouches(event, true); }, { passive:false });
+document.addEventListener('touchcancel', function (event) { finishTouches(event, false); }, { passive:false });
 
 /* ---- joystick ----------------------------------------------------------
    Virtual pointer in pt2 logical coords; OctaMEDIC stick curve:
