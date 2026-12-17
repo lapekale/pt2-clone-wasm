@@ -90,6 +90,7 @@
   .drive-status.older { color:#a00000; }
   .drive-status.newer { color:#9b4c00; }
   .drive-status.unknown { color:#444; }
+  .file-time { cursor:pointer; text-decoration:underline dotted; text-underline-offset:2px; }
   .drive-dates { display:block; font-size:11px; line-height:1.4; white-space:normal; overflow-wrap:anywhere; }
   #driveHelp { margin:8px; padding:8px; border:1px solid var(--line); overflow-wrap:anywhere; }
   #driveHelp summary { cursor:pointer; }
@@ -107,6 +108,8 @@
   #audioTarget option.high-rate { color:#a32d1b; }
   #audioRateWarning { color:#a32d1b; font-size:12px; }
   #audioMessage { font-size:12px; }
+  .file-save-status { display:block; font-size:12px; font-weight:700; color:#9c4810; }
+  .file-save-status.failed { color:#ad1d1d; }
   .audio-rate { display:block; font-size:12px; color:var(--dim); }
   #driveClientId { max-width:100%; width:100%; margin:4px 0; }
   td.ops { white-space:normal; overflow:visible; }
@@ -181,7 +184,17 @@
   .scale-chord { background:#e4d8c7; border-radius:6px; padding:7px 5px; text-align:center; font-size:13px; }
   .scale-chord strong, .scale-chord small { display:block; }
   .scale-chord small { font-size:10px; color:#566270; }
-  .help-card .editop-image { display:block; width:100%; height:auto; image-rendering:pixelated; margin:12px 0; }
+  .tempo-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .tempo-fields label { display:grid; gap:4px; font-weight:700; }
+  .tempo-fields input { width:100%; min-width:0; padding:8px; color:#111; background:#ddd; border:2px solid; border-color:#444 #fff #fff #444; font:inherit; }
+  .tempo-result { margin-top:12px; line-height:1.55; }
+  .tempo-result code { font-weight:700; }
+  .tempo-error { color:#9d1717; }
+  .tempo-formulas { margin-top:10px; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+  .sample-rate-table { width:100%; margin:10px 0; border-collapse:collapse; font-size:13px; }
+  .sample-rate-table th, .sample-rate-table td { max-width:none; padding:5px 3px; text-align:right; border-bottom:1px solid #888; }
+  .sample-rate-table th:first-child, .sample-rate-table td:first-child { text-align:left; }
+  .sample-rate-table .unsafe-rate { color:#a00000; font-weight:700; }
   .help-card h4 { margin:18px 0 6px; }
   .help-card h3 { font:700 24px/1 Georgia,serif; margin:0 0 10px; }
   .help-card p { line-height:1.45; }
@@ -224,7 +237,7 @@
   #panel-files td.size { grid-column:2; text-align:right; }
   #panel-files td.size, #panel-files td.date, #panel-files .audio-rate { color:#53605c; font-size:12px; }
   #panel-files td.date, #panel-files td.ops { grid-column:1 / -1; }
-  #panel-files td.ops { display:grid !important; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; text-align:left; }
+  #panel-files td.ops { display:grid !important; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; text-align:left; }
   #panel-files td.ops button { display:flex; align-items:center; justify-content:center; margin:0; min-width:0; height:36px; padding:6px; }
   #panel-files td.ops svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   #panel-files td.ops button:focus-visible { outline:2px solid #8b3f2f; outline-offset:2px; }
@@ -235,9 +248,63 @@
   #panel-files .drive-status.older { color:#a32d1b; }
   #panel-files .drive-status.newer { color:#8b5900; }
   #panel-files .drive-status.unknown { color:#53605c; }
+  .file-heading { display:flex; align-items:center; gap:8px; min-width:0; }
+  .file-heading .file-label { min-width:0; overflow-wrap:anywhere; }
+  .file-type-icon { width:24px; height:24px; flex:0 0 24px; image-rendering:pixelated; }
+  /* ClassAct-inspired surfaces, tabs and beveled controls. */
+  html, html.embedded { --bg:#999; --panel:#aaa; --line:#555; --fg:#111; --dim:#333; --acc:#173b78; --danger:#9d1717; --sel:#bbc9dc; }
+  body, .embedded body { color:#111; background:#999; font-family:system-ui,-apple-system,sans-serif; }
+  header, .embedded header { padding:10px 10px 0; border:0; background:#999; }
+  #tabs { gap:3px; margin-bottom:-2px; position:relative; z-index:1; }
+  #tabs button { background:#929292; color:#222; border:1px solid #666; border-bottom:0; border-radius:0; box-shadow:none; padding:9px 4px; }
+  #tabs button[aria-selected=true] { background:#aaa; color:#111; border-color:#444; box-shadow:inset 0 2px #315f9c; padding-bottom:11px; font-weight:700; }
+  main { background:#aaa; margin:0 5px 5px; border:2px solid; border-color:#444 #fff #fff #444; }
+  button, input[type=text], select, .embedded button, .embedded input[type=text] {
+    background:#aaa; color:#111; border:2px solid; border-color:#fff #333 #333 #fff;
+    border-radius:0; box-shadow:none; padding:8px 10px;
+  }
+  button:active, .embedded button:active { border-color:#333 #fff #fff #333; }
+  button:disabled { color:#666; }
+  .file-controls { background:#aaa; }
+  .embedded #crumbs, #crumbs { border-color:#666; }
+  .embedded #drop, #drop { background:#aaa; border:2px dashed #666; border-radius:0; }
+  .embedded #drop.over, #drop.over { background:#b8c7da; }
+  .settings-card, .help-card, #panel-files tr.file, #panel-files tr.dir {
+    background:#b4b4b4; color:#111; border:2px solid; border-color:#fff #444 #444 #fff; border-radius:0;
+  }
+  .settings-card h2, .help-card h3 { font-family:system-ui,-apple-system,sans-serif; }
+  .settings-card a, .help-card a, .help-line a, .settings-card #driveHelp a, #panel-files tr.dir td.name { color:#173b78; }
+  .help-line, .command-detail { border-color:#888; }
+  .help-line code, .command-detail h4 code { background:#ddd; color:#111; border-radius:0; }
+  .help-card .hint, #panel-files td.size, #panel-files td.date, #panel-files .audio-rate { color:#333; }
+  #panel-files td.ops button:focus-visible, .help-line a:focus-visible { outline-color:#173b78; }
+  #audioTools { color:#111; }
+  .scale-chord, .note-key { border-radius:0; }
+  #deleteDialog, #moveDialog { width:min(420px, calc(100% - 24px)); max-height:80vh; padding:0; color:#111; background:#aaa; border:3px solid; border-color:#fff #222 #222 #fff; }
+  #deleteDialog::backdrop, #moveDialog::backdrop { background:rgba(0,0,0,.55); }
+  #deleteDialog h2, #moveDialog h2 { margin:0; padding:8px 10px; background:#315f9c; color:#fff; font-size:16px; }
+  #deleteDialog .move-body, #moveDialog .move-body { padding:12px; }
+  #deleteDialog .move-options, #moveDialog .move-options { display:grid; gap:5px; max-height:45vh; overflow:auto; margin:10px 0; }
+  #deleteDialog .move-options label, #moveDialog .move-options label { display:flex; align-items:center; gap:8px; padding:8px; border:1px solid #777; overflow-wrap:anywhere; }
+  #deleteDialog .move-actions, #moveDialog .move-actions { display:flex; justify-content:flex-end; gap:8px; }
+  #deleteDialog .move-error, #moveDialog .move-error { color:#9d1717; }
 </style>
 </head>
 <body>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle">
+  <h2 id="deleteTitle">Delete</h2><div class="move-body">
+    <div id="deleteName"></div><div class="move-options" id="deleteOptions"></div>
+    <p id="deleteError" class="move-error" role="alert" hidden></p>
+    <div class="move-actions"><button type="button" id="deleteCancel">Cancel</button><button type="button" id="deleteConfirm">Delete</button></div>
+  </div>
+</dialog>
+<dialog id="moveDialog" aria-labelledby="moveTitle">
+  <h2 id="moveTitle">Move</h2><div class="move-body">
+    <div id="moveName"></div><div class="move-options" id="moveOptions"></div>
+    <p id="moveError" class="move-error" role="alert" hidden></p>
+    <div class="move-actions"><button type="button" id="moveCancel">Cancel</button><button type="button" id="moveConfirm">Move</button></div>
+  </div>
+</dialog>
 <header>
   <nav id="tabs" role="tablist" aria-label="Toolkit sections">
     <button id="tab-files" role="tab" aria-selected="true" aria-controls="panel-files" data-tab="files">Files</button>
@@ -301,46 +368,27 @@
 </section>
 <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
   <div class="help-card"><h3>Touch keyboard</h3><p>Tap F1 for the low octave or F2 for the high octave.</p><div id="keyboardMap" class="keyboard-map" aria-label="Touch keyboard note map"></div><p class="hint">Dark keys are sharps. Each row pair spans an octave.</p></div>
-  <div class="help-card"><h3>Start here</h3><div id="basicHelp" class="shortcut-list"></div><p class="hint">Tap ALT, CTRL or SHIFT to latch; tap again to cancel. Other keys act when released and consume the modifiers. ESC clears them. Modifiers can be combined.</p></div>
+  <div class="help-card"><h3>Sample playback rates</h3>
+    <p>These are the rates PT2 plays a sample at for each tracker note, with finetune 0 (PAL). If a sample was recorded or converted at that rate, it plays at its original pitch at that note.</p>
+    <table class="sample-rate-table"><thead><tr><th>Note</th><th>Octave 1</th><th>Octave 2</th><th>Octave 3</th></tr></thead><tbody id="sampleRateRows"></tbody></table>
+    <p><strong>For drums and other unpitched sounds:</strong> for the highest Amiga-safe rate, record or convert at about <strong>28,604 Hz</strong>, set the sample finetune to <strong>+4</strong>, and play it at <strong>A-3</strong>. With finetune 0, A-3 plays at about 27,928 Hz.</p>
+    <p class="hint">Rates are in Hz, rounded. They describe sample playback speed, not the musical frequency of the sound. Red rates may not play reliably on a real Amiga.</p>
+  </div>
+  <div class="help-card"><h3>Start here</h3><div id="basicHelp" class="shortcut-list"></div><p class="hint">Tap ALT, CTRL or SHIFT to latch; tap again to cancel. Unmodified keys act on touch; modified keys act on release and consume the modifiers. ESC clears them. Modifiers can be combined.</p></div>
   <div class="help-card"><h3>SHIFT + key</h3><div id="shiftHelp" class="shortcut-list"></div></div>
   <div class="help-card"><h3>CTRL + key</h3><div id="ctrlHelp" class="shortcut-list"></div></div>
   <div class="help-card"><h3>ALT + key</h3><div id="altHelp" class="shortcut-list"></div></div>
   <div class="help-card"><h3>Effect commands</h3><p>Tap a command for its explanation and example. Enter three characters in the effect column.</p><p class="hint">Values use hexadecimal: 0–9 then A–F. One row contains several ticks; Fxx controls their timing. Dxx uses a decimal row number.</p><div id="effectHelp" class="effect-list"></div></div>
+  <div class="help-card"><h3>Tempo calculator</h3>
+    <p>Set the tracker tempo and speed to find their F commands and timing.</p>
+    <div class="tempo-fields"><label for="tempoBpm">Tempo (BPM)<input id="tempoBpm" type="number" min="32" max="255" step="1" value="125" inputmode="numeric"></label>
+    <label for="tempoSpeed">Speed (ticks per row)<input id="tempoSpeed" type="number" min="1" max="31" step="1" value="6" inputmode="numeric"></label></div>
+    <div id="tempoResult" class="tempo-result" aria-live="polite"></div>
+    <p class="hint">For CIA timing. Musical BPM assumes 4 rows per beat. Use separate channels or rows to enter both commands; F00 stops playback.</p>
+  </div>
   <div class="help-card"><h3>Extended E commands</h3><div id="extendedHelp" class="effect-list"></div></div>
   <div class="help-card"><h3>Command details</h3><div id="commandDetails"></div></div>
-  <div class="help-card" id="edit-op-guide">
-    <h3>Edit Op.</h3>
-    <p>Tap <b>EDIT OP.</b> in the tracker to open these tools. The buttons on the right select page <b>1</b>, <b>2</b> or <b>3</b>; <b>E</b> closes the panel. Tap the title bar to change the letter in its top-right corner.</p>
-    <h4>1 · Transpose</h4>
-    <img class="editop-image" src="help-images/transpose.png" alt="Edit Op. page 1: track and pattern transpose controls">
-    <p><b>S</b> changes only notes using the currently selected sample. <b>A</b> changes notes using all samples. <b>TRACK</b> affects the current channel; <b>PATTERN</b> affects all four channels. <b>NOTE UP / DOWN</b> moves one semitone; <b>OCTAVE UP / DOWN</b> moves twelve semitones. Notes outside the tracker’s range may be left unchanged or deleted, depending on the TransDel setting.</p>
-    <h4>2 · Record and samples</h4>
-    <img class="editop-image" src="help-images/record-samples.png" alt="Edit Op. page 2: record settings and sample operations">
-    <p>The title-bar toggle selects <b>T</b> (current track), <b>P</b> (whole pattern), or <b>S</b> (sample slots). In T and P, COPY replaces sample numbers in existing notes and EXCHGE swaps sample numbers; neither copies pattern notes. In S, COPY copies a sample slot and EXCHGE swaps two sample slots.</p>
-    <div class="help-line"><code>FROM / TO</code><span>Choose sample numbers using the arrows. Tapping FROM or TO sets it to the currently selected sample. Sample slots are 01–1F; 00 is not a sample slot.</span></div>
-    <div class="help-line"><code>DELETE</code><span>Clears notes using the current sample from the current track in T, or from the whole pattern in P or S.</span></div>
-    <div class="help-line"><code>KILL</code><span>Deletes the current sample and resets its settings, after confirmation.</span></div>
-    <div class="help-line"><code>RECORD</code><span>PATT records within the current pattern; SONG follows the song order.</span></div>
-    <div class="help-line"><code>QUANTIZE</code><span>Aligns notes entered during recording: 00 turns it off, 01 rounds to a row, and larger numbers use wider row intervals. It does not set the edit step.</span></div>
-    <div class="help-line"><code>METRO</code><span>Sets the metronome interval and channel; it uses sample 1F. Set either number to 00 to turn it off.</span></div>
-    <div class="help-line"><code>KEYS</code><span>SINGLE plays on the current channel; MULTI cycles through channels as you play notes.</span></div>
-    <h4>3 · Sample editor</h4>
-    <img class="editop-image" src="help-images/sample-editor.png" alt="Edit Op. page 3: sample editor effects">
-    <p><b>H</b> halves the level for many effects to reduce clipping; <b>C</b> keeps the full level and can clip. Effects edit the selected sample. Some use a marked range; others affect the whole sample.</p>
-    <div class="help-line"><code>MIX</code><span>Combine two sample slots into a destination slot.</span></div>
-    <div class="help-line"><code>ECHO</code><span>Add echo; POS sets its delay. The echo stays within the sample’s existing length.</span></div>
-    <div class="help-line"><code>BOOST / FILTER</code><span>Increase / reduce treble.</span></div>
-    <div class="help-line"><code>X-FADE</code><span>Mix the sample with a reversed copy; useful for some loops.</span></div>
-    <div class="help-line"><code>BACKWD</code><span>Reverse the current sample.</span></div>
-    <div class="help-line"><code>UPSAMP / DNSAMP</code><span>Halve / double the sample length and raise / lower its pitch by an octave. Long downsampled samples can be truncated.</span></div>
-    <div class="help-line"><code>POS / MOD</code><span>POS sets a sample position used by effects; MOD sets modulation speed and can apply modulation.</span></div>
-    <div class="help-line"><code>CB</code><span>Cut the beginning of the sample up to POS.</span></div>
-    <div class="help-line"><code>CHORD</code><span>Open the sample chord editor.</span></div>
-    <div class="help-line"><code>FU / FD</code><span>Fade up to POS / fade down from POS.</span></div>
-    <div class="help-line"><code>VOL</code><span>Set a percentage with the arrows, then tap VOL to change the sample audio.</span></div>
-    <h4>Make a reversed copy</h4>
-    <p>On page 2, select <b>S</b>, set FROM to your original sample and TO to an empty sample slot, then tap <b>COPY</b>. Select the destination sample in the tracker, open page 3, and tap <b>BACKWD</b>. Save the module to keep both samples.</p>
-  </div>
+
 </section>
 <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
 <div class="settings-card">
@@ -474,6 +522,19 @@ document.querySelectorAll('#tabs [role=tab]').forEach((tab) => {
 selectTab('files');
 const noteOffsets = {Z:0,S:1,X:2,D:3,C:4,V:5,G:6,B:7,H:8,N:9,J:10,M:11,Q:12,'2':13,W:14,'3':15,E:16,R:17,'5':18,T:19,'6':20,Y:21,'7':22,U:23,I:24,'9':25,O:26,'0':27,P:28,L:13};
 const noteNames = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+// Unfinetuned ProTracker periods; PAL Paula clock is 28,375,160 / 8 Hz.
+const samplePeriods = [856,808,762,720,678,640,604,570,538,508,480,453, 428,404,381,360,339,320,302,285,269,254,240,226, 214,202,190,180,170,160,151,143,135,127,120,113];
+for (let i = 0; i < 12; i++) {
+  const row = document.createElement('tr');
+  const label = document.createElement('th'); label.scope = 'row'; label.textContent = noteNames[i]; row.appendChild(label);
+  for (let octave = 0; octave < 3; octave++) {
+    const period = samplePeriods[octave * 12 + i], cell = document.createElement('td');
+    cell.textContent = Math.round(28375160 / 8 / period).toLocaleString();
+    if (period < 124) cell.className = 'unsafe-rate';
+    row.appendChild(cell);
+  }
+  $('sampleRateRows').appendChild(row);
+}
 const sharpKeys = new Set(['2','3','5','6','7','S','D','G','H','J']);
 const touchRows = [['5','T','6','Y','7','U'],['Q','2','W','3','E','R'],['G','B','H','N','J','M'],['Z','S','X','D','C','V']];
 for (const row of touchRows) for (const key of row) {
@@ -485,6 +546,26 @@ for (const row of touchRows) for (const key of row) {
   note.textContent = index === undefined ? '—' : noteNames[index % 12];
   tile.appendChild(note); $('keyboardMap').appendChild(tile);
 }
+function updateTempoCalculator() {
+  const bpm = Number($('tempoBpm').value), speed = Number($('tempoSpeed').value), output = $('tempoResult');
+  if (!$('tempoBpm').value || !$('tempoSpeed').value || !Number.isInteger(bpm) || !Number.isInteger(speed) || bpm < 32 || bpm > 255 || speed < 1 || speed > 31) {
+    output.className = 'tempo-result tempo-error'; output.textContent = 'Enter a tempo from 32–255 and a speed from 1–31.'; return;
+  }
+  const command = n => 'F' + n.toString(16).toUpperCase().padStart(2, '0');
+  const tickMs = (Math.floor(1773447 / bpm) + 1) / (28375160 / 40) * 1000;
+  const rowMs = tickMs * speed, musicalBpm = 60000 / (rowMs * 4);
+  output.className = 'tempo-result';
+  output.innerHTML = 'Tempo command: <code>' + command(bpm) + '</code><br>Speed command: <code>' + command(speed) + '</code><br>Row: ' + rowMs.toFixed(1) + ' ms · 4 rows: ' + (rowMs * 4).toFixed(1) + ' ms<br>Musical tempo: ' + musicalBpm.toFixed(1) + ' BPM' +
+    '<div class="tempo-formulas"><strong>How it is calculated</strong><br>' +
+    'F command = F + value in hexadecimal: ' + bpm + ' → ' + command(bpm) + ', ' + speed + ' → ' + command(speed) + '<br>' +
+    'Tick = (floor(1,773,447 ÷ ' + bpm + ') + 1) ÷ 709,379 × 1,000 = ' + tickMs.toFixed(3) + ' ms<br>' +
+    'Row = tick × speed = ' + tickMs.toFixed(3) + ' × ' + speed + ' = ' + rowMs.toFixed(1) + ' ms<br>' +
+    'Beat = row × 4 = ' + (rowMs * 4).toFixed(1) + ' ms<br>' +
+    'Musical BPM = 60,000 ÷ beat duration = ' + musicalBpm.toFixed(1) + '</div>';
+}
+$('tempoBpm').addEventListener('input', updateTempoCalculator);
+$('tempoSpeed').addEventListener('input', updateTempoCalculator);
+updateTempoCalculator();
 function helpLines(id, entries) {
   const target = $(id);
   for (const [key, description] of entries) {
@@ -608,11 +689,41 @@ function fmtSize(n) {
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KiB';
   return (n / (1024 * 1024)).toFixed(2) + ' MiB';
 }
+let showUtcDates = false;
 function fmtDate(d) {
   if (!d) return '—';
   const dt = d instanceof Date ? d : new Date(d);
-  return isNaN(dt) ? '—' : dt.toISOString().replace('.000Z', 'Z');
+  if (isNaN(dt)) return '—';
+  if (showUtcDates) return dt.toISOString().replace('.000Z', 'Z');
+  const seconds = (dt.getTime() - Date.now()) / 1000;
+  const abs = Math.abs(seconds);
+  let unit = 'second', divisor = 1;
+  if (abs >= 365.25 * 86400) { unit = 'year'; divisor = 365.25 * 86400; }
+  else if (abs >= 30.44 * 86400) { unit = 'month'; divisor = 30.44 * 86400; }
+  else if (abs >= 86400) { unit = 'day'; divisor = 86400; }
+  else if (abs >= 3600) { unit = 'hour'; divisor = 3600; }
+  else if (abs >= 60) { unit = 'minute'; divisor = 60; }
+  return new Intl.RelativeTimeFormat(undefined, { numeric:'always' }).format(Math.round(seconds / divisor), unit);
 }
+function timeMarkup(value) {
+  if (!value || isNaN(new Date(value))) return '—';
+  const date = new Date(value);
+  return '<span class="file-time" role="button" tabindex="0" data-time="' + esc(date.toISOString()) + '" title="' + esc(date.toLocaleString()) + ' · tap to change time display">' + esc(fmtDate(date)) + '</span>';
+}
+function updateFileTimes() {
+  document.querySelectorAll('.file-time').forEach(el => { el.textContent = fmtDate(el.dataset.time); });
+}
+document.addEventListener('click', event => {
+  if (!event.target.closest('.file-time')) return;
+  event.stopPropagation();
+  showUtcDates = !showUtcDates; updateFileTimes();
+});
+document.addEventListener('keydown', event => {
+  if (!event.target.closest('.file-time') || (event.key !== 'Enter' && event.key !== ' ')) return;
+  event.preventDefault(); event.stopPropagation();
+  showUtcDates = !showUtcDates; updateFileTimes();
+});
+setInterval(updateFileTimes, 1000);
 function joinPath(dir, name) {
   return (dir === '/' ? '' : dir) + '/' + name;
 }
@@ -756,6 +867,11 @@ async function refresh() {
       try { items = await driveSync.mergeItems(items, currentDir); }
       catch (e) { setStatus('Drive: ' + e.message, true); renderCrumbs(); renderList(items); return; }
     }
+    const localSaveStatus = getTrackerSaveStatus();
+    for (const path of new Set([...(localSaveStatus?.pendingPaths || []), ...(localSaveStatus?.failed || [])])) {
+      if (parentPath(path) === currentDir && !items.some(item => item.key === path))
+        items.push({name:baseName(path), key:path, isDir:false, unsavedOnly:true, size:null, timestamp:null});
+    }
     renderCrumbs();
     renderList(items);
     setStatus(`${items.length} item(s) in ${currentDir}.`);
@@ -778,7 +894,52 @@ function renderCrumbs() {
   });
 }
 
+function getTrackerSaveStatus() {
+  try { return window.parent !== window ? window.parent.Module?.getSaveStatus?.() : null; } catch (_) { return null; }
+}
+let saveListUpdatePending = false;
+function updateFileSaveStatuses() {
+  const status = getTrackerSaveStatus();
+  document.querySelectorAll('#list tr[data-key]').forEach(row => {
+    const badge = row.querySelector('.file-save-status');
+    if (!badge) return;
+    const failed = !!status && (status.failed || []).includes(row.dataset.key);
+    const pending = !!status && (status.pendingPaths || []).includes(row.dataset.key);
+    badge.hidden = !failed && !pending;
+    badge.classList.toggle('failed', failed);
+    badge.textContent = failed ? (pending ? 'Save failed · retrying' : 'Save not verified') : pending ? 'Saving…' : '';
+  });
+  if (!status || saveListUpdatePending || document.hidden) return;
+  const activePaths = new Set([...(status.pendingPaths || []), ...(status.failed || [])].filter(path => parentPath(path) === currentDir));
+  const rows = [...document.querySelectorAll('#list tr[data-key]')];
+  const needsRefresh = [...activePaths].some(path => !rows.some(row => row.dataset.key === path)) ||
+    rows.some(row => row.dataset.unsavedOnly === 'true' && !activePaths.has(row.dataset.key));
+  if (needsRefresh) {
+    saveListUpdatePending = true;
+    refresh().finally(() => { saveListUpdatePending = false; });
+  }
+}
+setInterval(updateFileSaveStatuses, 250);
+
+const fileTypeIcons = {
+  folder: '<path fill="#315f9c" stroke="#111" stroke-width="1" d="M2 5h8l2 2h10v13H2z"/><path fill="#b7cce8" d="M3 9h18v10H3z"/><path fill="#fff" d="M3 9h18v1H3z"/>',
+  mod: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path fill="#315f9c" d="M12 9h2v8h-2zm-3 6h4v3H9zM14 9l3-1v2l-3 1z"/>',
+  wav: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path fill="none" stroke="#315f9c" stroke-width="1.5" d="M6 15h2l1-4 2 8 2-9 2 7 1-2h2"/>',
+  ini: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path stroke="#315f9c" stroke-width="1.5" d="M7 11h10M7 15h10M7 19h10"/><path stroke="#111" stroke-width="2" d="M10 9v4m4 0v4m-5 0v4"/>',
+  file: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path stroke="#777" stroke-width="1" d="M7 12h10M7 15h10M7 18h7"/>'
+};
+function fileType(item) {
+  const name = item.name.toLowerCase();
+  return item.isDir ? 'folder' : /(?:\.mod$|^mod\.)/.test(name) ? 'mod' : /\.wav$/.test(name) ? 'wav' : /\.ini$/.test(name) ? 'ini' : 'file';
+}
+function fileTypeIcon(item) {
+  const type = fileType(item);
+  return '<svg class="file-type-icon" viewBox="0 0 24 24" role="img" aria-label="' + ({folder:'Folder',mod:'MOD module',wav:'WAV audio',ini:'Configuration file',file:'File'})[type] + '">' + fileTypeIcons[type] + '</svg>';
+}
+
 function renderList(items) {
+  const typeOrder = { folder:0, mod:1, wav:2, ini:3, file:4 };
+  items.sort((a, b) => typeOrder[fileType(a)] - typeOrder[fileType(b)] || a.name.localeCompare(b.name, undefined, { sensitivity:'base', numeric:true }));
   const tbody = $('list');
   $('audioToolsHome').appendChild($('audioTools'));
   tbody.innerHTML = '';
@@ -786,7 +947,7 @@ function renderList(items) {
   if (currentDir !== CONFIG.MOUNT) {
     const tr = document.createElement('tr');
     tr.className = 'dir';
-    tr.innerHTML = `<td class="name">../</td><td></td><td></td><td></td>`;
+    tr.innerHTML = `<td class="name"><span class="file-heading">${fileTypeIcon({name:"..",isDir:true})}<span class="file-label">../</span></span></td><td></td><td></td><td></td>`;
     tr.onclick = () => { currentDir = parentPath(currentDir); refresh(); };
     tbody.appendChild(tr);
   }
@@ -794,20 +955,25 @@ function renderList(items) {
     const tr = document.createElement('tr');
     tr.className = item.isDir ? 'dir' : 'file';
     tr.dataset.key = item.key;
+    if (item.unsavedOnly) tr.dataset.unsavedOnly = 'true';
     tr.innerHTML =
-      `<td class="name">${esc(item.name)}${item.isDir ? '/' : ''}${item.audio ? '<span class="audio-rate">' + item.audio.rate.toLocaleString() + ' Hz · ' + (item.audio.bits ? item.audio.bits + '-bit · ' : '') + (item.audio.channels === 1 ? 'mono' : item.audio.channels === 2 ? 'stereo' : item.audio.channels + ' channels') + (item.audio.bytesPerSecond ? ' · ' + Math.round(item.audio.bytesPerSecond * 8 / 1000) + ' kbps' : '') + '</span>' : ''}</td>` +
+      `<td class="name"><span class="file-heading">${fileTypeIcon(item)}<span class="file-label">${esc(item.name)}${item.isDir ? '/' : ''}</span></span><span class="file-save-status" hidden></span>${item.audio ? '<span class="audio-rate">' + item.audio.rate.toLocaleString() + ' Hz · ' + (item.audio.bits ? item.audio.bits + '-bit · ' : '') + (item.audio.channels === 1 ? 'mono' : item.audio.channels === 2 ? 'stereo' : item.audio.channels + ' channels') + (item.audio.bytesPerSecond ? ' · ' + Math.round(item.audio.bytesPerSecond * 8 / 1000) + ' kbps' : '') + '</span>' : ''}</td>` +
       `<td class="size">${item.isDir ? '—' : fmtSize(item.size)}</td>` +
-      `<td class="date${window.driveSync && driveSync.connected() && !item.isDir ? ' sync-meta' : ''}">${window.driveSync && driveSync.connected() && !item.isDir ? '<span class="drive-dates">Local: ' + fmtDate(item.timestamp) + '<br>Drive: ' + fmtDate(item.drive && item.drive.modifiedTime) + '</span><span class="drive-status ' + esc(item.driveClass || 'unknown') + '">' + esc(item.driveLabel || 'Not in Drive') + '</span>' : fmtDate(item.timestamp)}</td>` +
+      `<td class="date${window.driveSync && driveSync.connected() && !item.isDir ? ' sync-meta' : ''}">${window.driveSync && driveSync.connected() && !item.isDir ? '<span class="drive-dates">Local: ' + timeMarkup(item.timestamp) + '<br>Drive: ' + timeMarkup(item.drive && item.drive.modifiedTime) + '</span><span class="drive-status ' + esc(item.driveClass || 'unknown') + '">' + esc(item.driveLabel || 'Not in Drive') + '</span>' : timeMarkup(item.timestamp)}</td>` +
       `<td class="ops"></td>`;
     const ops = tr.querySelector('.ops');
     const renameBtn = document.createElement('button');
     setActionIcon(renameBtn, 'rename', 'Rename ' + item.name);
     renameBtn.onclick = (e) => { e.stopPropagation(); renameItem(item); };
+    const moveBtn = document.createElement('button');
+    setActionIcon(moveBtn, 'move', 'Move ' + item.name);
+    moveBtn.onclick = (e) => { e.stopPropagation(); openMoveDialog(item).catch(error => setStatus('Move failed: ' + (error.message || error), true)); };
     const delBtn = document.createElement('button');
     setActionIcon(delBtn, 'delete', 'Delete ' + item.name);
     delBtn.className = 'danger';
     delBtn.onclick = (e) => { e.stopPropagation(); deleteItem(item); };
-    if (!item.driveOnly) ops.append(renameBtn, delBtn);
+    if (!item.driveOnly && !item.unsavedOnly) ops.append(renameBtn, moveBtn);
+    if (!item.unsavedOnly && (!item.driveOnly || (item.drive && !item.driveConflict))) ops.append(delBtn);
     if (item.audio && !item.driveOnly) {
       const playBtn = document.createElement('button');
       setActionIcon(playBtn, 'play', 'Play ' + item.name);
@@ -821,7 +987,7 @@ function renderList(items) {
     if (window.driveSync && driveSync.connected() && !item.isDir) {
       const up = document.createElement('button');
       setActionIcon(up, 'upload', (item.drive ? 'Update in Drive: ' : 'Upload to Drive: ') + item.name);
-      up.disabled = !!item.driveOnly || !!item.driveConflict;
+      up.disabled = !!item.driveOnly || !!item.driveConflict || !!item.unsavedOnly;
       up.onclick = (e) => { e.stopPropagation(); driveSync.upload(item); };
       const down = document.createElement('button');
       setActionIcon(down, 'download', 'Download from Drive: ' + item.name);
@@ -830,15 +996,16 @@ function renderList(items) {
       ops.append(up, down);
     }
     if (item.isDir) {
-      tr.onclick = () => { currentDir = item.key; refresh(); };
+      tr.onclick = (event) => { if (event.target.closest('.file-time')) return; currentDir = item.key; refresh(); };
     } else {
-      if (!item.driveOnly) {
-        tr.onclick = () => downloadFile(item.key);
+      if (!item.driveOnly && !item.unsavedOnly) {
+        tr.onclick = (event) => { if (!event.target.closest('.file-time')) downloadFile(item.key); };
         tr.title = 'Click to download local file';
       }
     }
     tbody.appendChild(tr);
   }
+  updateFileSaveStatuses();
   if (audioItem && !attachAudioTools(audioItem.key)) closeAudioTools();
   if (!items.length && currentDir === CONFIG.MOUNT) {
     const tr = document.createElement('tr');
@@ -849,6 +1016,7 @@ function renderList(items) {
 
 /* --- Operations --- */
 const actionIcons = {
+  move:'<path d="M3 6h7l2 2h9v11H3zM8 14h8m-3-3 3 3-3 3"/>',
   rename:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
   delete:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   play:'<path d="M8 5l11 7-11 7z"/>',
@@ -1043,26 +1211,109 @@ async function downloadFile(key) {
   }
 }
 
-async function deleteItem(item) {
-  const label = item.isDir ? `folder "${item.name}" and everything in it` : `file "${item.name}"`;
-  if (!confirm(`Delete ${label}?`)) return;
+let movingItem = null;
+async function openMoveDialog(item) {
+  movingItem = item;
+  const dialog = $('moveDialog'), options = $('moveOptions');
+  $('moveName').textContent = 'Move ' + item.name + ' to:';
+  $('moveError').hidden = true;
+  options.textContent = '';
+  const entries = await listCurrentDir();
+  const destinations = [];
+  if (currentDir !== CONFIG.MOUNT) destinations.push({name:'..', key:parentPath(currentDir)});
+  entries.filter(entry => entry.isDir && entry.key !== item.key).sort((a,b) => a.name.localeCompare(b.name)).forEach(entry => destinations.push(entry));
+  for (const [index, dest] of destinations.entries()) {
+    const label = document.createElement('label'), radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'moveDestination'; radio.value = dest.key; radio.checked = index === 0;
+    label.append(radio, document.createTextNode(dest.name + '/')); options.appendChild(label);
+  }
+  if (!destinations.length) options.textContent = 'No other folders here.';
+  $('moveConfirm').disabled = !destinations.length;
+  dialog.showModal();
+}
+$('moveCancel').onclick = () => $('moveDialog').close();
+$('moveConfirm').onclick = async () => {
+  const item = movingItem, choice = $('moveOptions').querySelector('input:checked');
+  if (!item || !choice) return;
+  const destination = joinPath(choice.value, item.name), button = $('moveConfirm');
+  button.disabled = true; $('moveError').hidden = true;
   try {
     if (window.parent !== window) {
       const tracker = window.parent.Module;
-      if (!tracker || !tracker.deleteStoredPath) throw new Error('Tracker storage is not ready yet');
-      await tracker.deleteStoredPath(item.key);
+      if (!tracker?.moveStoredPath) throw new Error('Tracker storage is not ready yet');
+      await tracker.moveStoredPath(item.key, destination);
     } else {
-      const entries = await getAllEntries();
-      const prefix = item.key + '/';
-      const doomed = entries.filter((e) => e.key === item.key || e.key.startsWith(prefix));
-      for (const { key } of doomed) await deleteKey(key);
+      const entries = await getAllEntries(), source = item.key, prefix = source + '/';
+      const affected = entries.filter(entry => entry.key === source || entry.key.startsWith(prefix));
+      if (!affected.length) throw new Error('Item no longer exists');
+      const existing = new Set(entries.map(entry => entry.key));
+      if (affected.some(entry => existing.has(destination + entry.key.slice(source.length)))) throw new Error('An item with that name already exists');
+      await withStore('readwrite', store => {
+        for (const entry of affected) store.add(entry.value, destination + entry.key.slice(source.length));
+        for (const entry of affected) store.delete(entry.key);
+      });
     }
-    await refresh();
-    setStatus(`Deleted ${item.name}.`);
-  } catch (e) {
-    setStatus('Delete failed: ' + (e && e.message ? e.message : e), true);
+    $('moveDialog').close(); await refresh(); setStatus('Moved ' + item.name + '.');
+  } catch (error) { $('moveError').textContent = 'Move failed: ' + (error.message || error); $('moveError').hidden = false; }
+  finally { button.disabled = false; }
+};
+
+let deletingItem = null;
+function deleteItem(item) {
+  deletingItem = item;
+  const hasLocal = !item.driveOnly && !item.unsavedOnly;
+  const hasCloud = !!item.drive && !item.driveConflict && !!window.driveSync?.connected();
+  const options = $('deleteOptions'); options.textContent = '';
+  const choices = [];
+  if (hasLocal) choices.push(['local', 'Local copy']);
+  if (hasCloud) choices.push(['cloud', 'Google Drive copy (move to Trash)']);
+  if (hasLocal && hasCloud) choices.push(['both', 'Both copies (Drive copy moves to Trash)']);
+  for (const [index, choice] of choices.entries()) {
+    const label = document.createElement('label'), radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'deleteTarget'; radio.value = choice[0]; radio.checked = index === 0;
+    label.append(radio, document.createTextNode(choice[1])); options.appendChild(label);
   }
+  $('deleteName').textContent = (item.isDir ? 'Delete folder and its contents: ' : 'Delete file: ') + item.name;
+  $('deleteError').hidden = true;
+  $('deleteConfirm').disabled = !choices.length;
+  $('deleteDialog').showModal();
 }
+$('deleteCancel').onclick = () => $('deleteDialog').close();
+$('deleteConfirm').onclick = async () => {
+  const item = deletingItem, selected = $('deleteOptions').querySelector('input:checked');
+  if (!item || !selected) return;
+  const choice = selected.value, button = $('deleteConfirm');
+  let cloudDeleted = false;
+  button.disabled = true; $('deleteError').hidden = true;
+  try {
+    if (choice === 'cloud' || choice === 'both') {
+      if (!window.driveSync?.connected()) throw new Error('Connect Google Drive first');
+      await driveSync.trash(item); cloudDeleted = true;
+    }
+    if (choice === 'local' || choice === 'both') {
+      if (window.parent !== window) {
+        const tracker = window.parent.Module;
+        if (!tracker?.deleteStoredPath) throw new Error('Tracker storage is not ready yet');
+        await tracker.deleteStoredPath(item.key);
+      } else {
+        const entries = await getAllEntries(), prefix = item.key + '/';
+        const doomed = entries.filter(entry => entry.key === item.key || entry.key.startsWith(prefix));
+        await withStore('readwrite', store => { for (const entry of doomed) store.delete(entry.key); });
+      }
+    }
+    $('deleteDialog').close(); await refresh();
+    setStatus('Deleted ' + item.name + (choice === 'both' ? ' from local storage and Drive.' : choice === 'cloud' ? ' from Drive.' : ' locally.'));
+  } catch (error) {
+    $('deleteError').textContent = (cloudDeleted ? 'Drive copy moved to Trash, but local deletion failed: ' : 'Delete failed: ') + (error.message || error);
+    $('deleteError').hidden = false;
+    if (cloudDeleted) {
+      deletingItem = {...item, drive:null};
+      const label = document.createElement('label'), radio = document.createElement('input');
+      radio.type = 'radio'; radio.name = 'deleteTarget'; radio.value = 'local'; radio.checked = true;
+      label.append(radio, document.createTextNode('Local copy')); $('deleteOptions').replaceChildren(label);
+    }
+  } finally { button.disabled = false; }
+};
 
 async function renameItem(item) {
   const next = prompt('Rename "' + item.name + '" to:', item.name);

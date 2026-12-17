@@ -204,6 +204,16 @@
       setStatus('Downloaded ' + item.name + ' from Drive.');
     } catch (error) { failure('Download failed', error); }
   }
+  async function trash(item) {
+    if (!item.drive || item.driveConflict) throw new Error('Drive copy is unavailable or ambiguous. Refresh the list.');
+    const folder = await folderFor(parentPath(item.key), false);
+    const matches = folder ? (await children(folder)).filter(file => file.name === item.name) : [];
+    if (matches.length !== 1 || matches[0].id !== item.drive.id || matches[0].modifiedTime !== item.drive.modifiedTime)
+      throw new Error('Drive copy changed since the list was loaded. Refresh and try again.');
+    await api(API + '/' + encodeURIComponent(item.drive.id), {
+      method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({trashed:true})
+    });
+  }
   $('driveSaveClient').onclick = () => {
     const clientId = input.value.trim();
     if (!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) return setStatus('Enter a valid Google OAuth client ID.', true);
@@ -236,5 +246,5 @@
     });
     client.requestAccessToken();
   };
-  window.driveSync = {connected, mergeItems, upload, download};
+  window.driveSync = {connected, mergeItems, upload, download, trash};
 })();

@@ -26,7 +26,7 @@ const context = {
 };
 vm.createContext(context);
 const source = fs.readFileSync('src/shell.html','utf8');
-vm.runInContext(source.slice(source.indexOf('var heldKeys = {}'), source.indexOf('/* ---- joystick')), context);
+vm.runInContext(source.slice(source.indexOf('var heldKeys = {}'), source.indexOf('/* ---- relative touchpad')), context);
 function flush() { while (timers.length) timers.shift()(); }
 function codes() { return sent.map(e => `${e.type}:${e.code}`); }
 function reset() { flush(); sent.length = 0; }
@@ -68,6 +68,26 @@ assert.equal(alt.attrs['aria-pressed'], 'false');
 reset(); touch(alt, 'touchstart', [11]); touch(null, 'touchend', [11]);
 touch(alt, 'touchstart', [12]); touch(null, 'touchend', [12]);
 assert.equal(alt.attrs['aria-pressed'], 'false');
-// A cancelled touch does not trigger a key.
-reset(); touch(right, 'touchstart', [13]); touch(null, 'touchcancel', [13]); flush(); assert.deepEqual(codes(), []);
+// Unmodified piano keys send keydown immediately and keyup only on release.
+reset(); touch(p, 'touchstart', [13]);
+assert.deepEqual(codes(), ['keydown:KeyP','keypress:KeyP']);
+touch(null, 'touchend', [13]); assert.deepEqual(codes(), ['keydown:KeyP','keypress:KeyP','keyup:KeyP']);
+// Different fingers can hold different keys independently.
+reset(); touch(p, 'touchstart', [14]); touch(right, 'touchstart', [15]);
+assert.deepEqual(codes(), ['keydown:KeyP','keypress:KeyP','keydown:ArrowRight']);
+touch(null, 'touchend', [14]); touch(null, 'touchend', [15]);
+assert.deepEqual(codes(), ['keydown:KeyP','keypress:KeyP','keydown:ArrowRight','keyup:KeyP','keyup:ArrowRight']);
+// Two fingers on the same key do not release it until the last one lifts.
+reset(); touch(p, 'touchstart', [16]); touch(p, 'touchstart', [17]); touch(null, 'touchend', [16]);
+assert.deepEqual(codes(), ['keydown:KeyP','keypress:KeyP']);
+touch(null, 'touchend', [17]); assert.deepEqual(codes(), ['keydown:KeyP','keypress:KeyP','keyup:KeyP']);
+// Cancelling or losing focus releases an already pressed key.
+reset(); touch(right, 'touchstart', [18]); touch(null, 'touchcancel', [18]);
+assert.deepEqual(codes(), ['keydown:ArrowRight','keyup:ArrowRight']);
+reset(); touch(p, 'touchstart', [19]); windowEvents.blur();
+assert.deepEqual(codes(), ['keydown:KeyP','keypress:KeyP','keyup:KeyP']);
+// Modified actions remain deferred until the ordinary key is released.
+reset(); touch(alt, 'touchstart', [20]); touch(right, 'touchstart', [21]);
+assert.deepEqual(codes(), ['keydown:AltLeft']); touch(null, 'touchend', [21]); flush(); touch(null, 'touchend', [20]);
+assert.deepEqual(codes(), ['keydown:AltLeft','keydown:ArrowRight','keyup:ArrowRight','keyup:AltLeft']);
 console.log('Touch keyboard: held modifiers, latched modifiers, release ordering and cancellation passed.');

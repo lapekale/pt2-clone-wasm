@@ -23,6 +23,7 @@ async function fakeFetch(url, opt={}) {
     if (!f) {f={id:String(++nextId),parent:meta.parents[0],mimeType:'application/octet-stream'};remote.push(f)}
     Object.assign(f,{name:meta.name,modifiedTime:meta.modifiedTime,content,sha256Checksum:createHash('sha256').update(content).digest('hex')}); return mkResponse(f);
   }
+  if (u.pathname.startsWith('/drive/v3/files/') && method === 'PATCH') { const f=remote.find(x=>x.id===u.pathname.split('/').pop()); Object.assign(f,JSON.parse(opt.body)); return mkResponse(f); }
   if (u.pathname.startsWith('/drive/v3/files/') && u.searchParams.get('alt')==='media') {
     return mkResponse(remote.find(x=>x.id===u.pathname.split('/').pop()).content,true);
   }
@@ -54,5 +55,9 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('src/drive.js','utf8'
  assert.equal(items[0].driveClass,'newer');
  await context.driveSync.download(items[0]); assert.equal(new TextDecoder().decode(store.get('/schwember/a.mod').contents),'new'); assert.equal(store.get('/schwember/a.mod').timestamp.toISOString(),'2026-01-03T00:00:00.000Z');
  items=await context.driveSync.mergeItems([], '/schwember'); assert.equal(items[0].driveOnly,true); assert.equal(items[0].driveClass,'newer');
- console.log('Drive mock: folder creation, upload, checksum, newer status, download and Drive-only listing passed');
+ remote[1].modifiedTime='2026-01-04T00:00:00Z';
+ await assert.rejects(context.driveSync.trash(items[0]), /changed/); assert.equal(remote[1].trashed, undefined);
+ items=await context.driveSync.mergeItems([], '/schwember'); await context.driveSync.trash(items[0]);
+ assert.equal(remote[1].trashed,true); assert.equal(store.has('/schwember/a.mod'),true);
+ console.log('Drive mock: upload, download, status, stale protection and trash passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

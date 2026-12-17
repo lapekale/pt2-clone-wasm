@@ -25,8 +25,8 @@
   - F-keys: F1/F2 (octave low/high), F3/F4/F5 are function keys.
   - ALT, CTRL and SHIFT are modal: press once to latch (highlighted),
     the next key press sends the combined keystroke and unlatches.
-  - Touch modifiers latch on press; ordinary keys act on release.
-    Synthetic key presses are short to avoid unwanted key repeat.
+  - Touch modifiers latch on press; modified keys act on release.
+    Unmodified keys follow the finger down and up.
   - Mouse: the web defaults run pt2 with HWMOUSE=FALSE, so pt2 draws
     its own software pointer sprite inside the tracker window — the
     same bitmap as the hardware cursor, in the mode colour (grey idle,
@@ -39,15 +39,8 @@
     controls sideways; screen narrower: tracker full width, controls
     below. The controls just fill the remaining space; nothing else
     is in the layout.
-  - Joystick: keeps a virtual pointer in pt2's 320x255 logical space
-    and, while held, moves it once per animation frame with the
-    OctaMEDIC curve (deflection eased toward the touch, lerp 0.35;
-    speed = magnitude^3 * 6.0 logical px/frame, sub-pixel carry kept
-    between frames), dispatching synthetic mousemove on the canvas at
-    the matching client coords. A tap (<300 ms, travel < 0.25x stick
-    radius) dispatches mousedown+mouseup at the pointer = click.
-    Real mouse moves over the canvas update the virtual pointer too,
-    so the stick never yanks it back.
+  - Touchpad: slide to move the pointer relative to its current position.
+    Lift and slide again for longer distances; tap to click.
   - F1/F2 (octave low/high) and Right Cmd / Right Opt (play song /
     play pattern) are NOT on the overlay — the screenshot has no
     buttons for them; a real keyboard still works.
@@ -88,6 +81,8 @@
     display: grid; grid-template-columns: 1fr auto 1fr;
     gap: 0; background: #000;
   }
+  body.save-pending, body.save-pending #app, body.save-pending .bar { background-color: #a00000; }
+  body.save-flash, body.save-flash #app, body.save-flash .bar { background-color: #16812b; }
   /* Match the divider between the side controls and tracker to the
      keyboard's own column gap. */
   #app:not(.narrow) { column-gap: var(--control-gap); }
@@ -103,21 +98,21 @@
   #files-overlay[hidden] { display: none; }
   #files-window {
     width: min(760px, 100%); height: min(640px, 100%); min-height: 0;
-    display: flex; flex-direction: column; background: #182c68; color: #fff7e9;
-    border: 1px solid #829bd3; border-radius: 12px; overflow: hidden;
+    display: flex; flex-direction: column; background: #999; color: #111;
+    border: 3px solid; border-color: #fff #222 #222 #fff; border-radius: 0; overflow: hidden;
     box-shadow: 0 12px 40px #000a; font: 700 15px system-ui, sans-serif;
   }
   #files-titlebar {
     flex: 0 0 auto; display: flex; align-items: center; gap: 8px; height: 44px;
-    padding: 3px 8px; background: linear-gradient(#4b78db, #315cc4); color: #fff7e9;
-    box-shadow: inset 0 1px #a4bdf8, inset 0 -1px #17347b;
+    padding: 3px 8px; background: #315f9c; color: #fff;
+    box-shadow: inset 0 1px #91add3, inset 0 -2px #1b355d;
   }
   #files-titlebar span { flex: 1; text-shadow: 0 1px 1px #080d0e, 0 -1px #ffffff20; }
   #files-close {
-    width: 36px; height: 36px; padding: 0; background: #203f91; color: #fff7e9;
-    border: 1px solid #a4bdf8; border-radius: 6px; font: bold 24px/1 sans-serif; cursor: pointer;
+    width: 36px; height: 36px; padding: 0; background: #aaa; color: #111;
+    border: 2px solid; border-color: #fff #222 #222 #fff; border-radius: 0; font: bold 24px/1 sans-serif; cursor: pointer;
   }
-  #files-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #182c68; }
+  #files-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #aaa; }
   #logs {
     flex: 0 0 30vh; min-height: 100px; max-height: 40vh; overflow: auto;
     margin: 0 6px; padding: 8px; background: #17171e; color: #e4e4ed;
@@ -189,20 +184,18 @@
   /* joystick zone (right bar bottom) */
   #stick-zone { grid-row: 4 / 8; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; }
   #stick {
-    position: relative; background: #6e6e7c;
-    clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
+    position: relative; background: transparent;
     touch-action: none; -webkit-tap-highlight-color: transparent;
   }
-  #knob {
-    position: absolute; left: 50%; top: 50%; width: 35%; height: 35%;
-    background: #dcdce4;
+  #stick::before {
+    content: ''; position: absolute; inset: 0; background: #6e6e7c;
     clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
-    transform: translate(-50%, -50%); pointer-events: none;
+    pointer-events: none;
   }
   /* below mode: canvas on top, bars below filling the rest */
   #app.narrow { display: flex; flex-direction: column; }
   #app.narrow #stage { flex: 0 0 auto; order: -1; padding: var(--control-gap) var(--control-gap) 0; }
-  #app.narrow #bars { flex: 1 1 auto; display: flex; min-height: 0; }
+  #app.narrow #bars { flex: 1 1 auto; display: flex; min-height: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
   #app.narrow #bars { gap: var(--control-gap); }
   #app.narrow #bars2 { display: none; }
   #app.narrow .bar { flex: 1 1 0%; }
@@ -274,7 +267,7 @@
         <button class="btn" data-key="F10">F10</button>
       </div>
       <div class="piano" id="piano-right"></div>
-      <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
+      <div id="stick-zone"><div id="stick"></div></div>
     </div>
   </div>
 </div>
@@ -284,6 +277,7 @@
 <div id="files-overlay" hidden><section id="files-window" role="dialog" aria-modal="true" aria-labelledby="files-title"><div id="files-titlebar"><span id="files-title">Files</span><button id="files-close" type="button" aria-label="Close files">×</button></div><iframe id="files-frame" title="File manager"></iframe></section></div>
 
 <script src="scales.js"></script>
+<script src="touchpad.js?v=75"></script>
 <script type="text/javascript">
 'use strict';
 /* Keep a bounded history even while the log panel is hidden. */
@@ -411,7 +405,6 @@ refreshButton.addEventListener('click', async function () {
   }
 });
 var stickEl = document.getElementById('stick');
-var knobEl = document.getElementById('knob');
 
 /* ---- pt2 logical screen size (SCREEN_W/SCREEN_H in pt2_header.h) ---- */
 var PT2_W = 320, PT2_H = 255;
@@ -517,7 +510,7 @@ applyScaleGuide(activeScaleGuide);
    -> window, so it reaches SDL2 whichever of those it listens on, and
    only once (dispatching on several targets would double-toggle keys
    like SPACE). */
-/* Each touch is tracked independently; ordinary keys act on release. */
+/* Each touch is tracked independently. Unmodified keys play while held. */
 var heldKeys = {};
 var pendingStrokes = [];
 var strokeRunning = false;
@@ -685,7 +678,12 @@ function queueStroke(spec, mods) {
 }
 window.addEventListener('blur', function () {
   clearModifiers();
-  Object.keys(heldKeys).forEach(function (id) { heldKeys[id].el.classList.remove('pressed'); });
+  var released = {};
+  Object.keys(heldKeys).forEach(function (id) {
+    var held = heldKeys[id];
+    held.el.classList.remove('pressed');
+    if (held.immediate && !released[held.spec.code]) { keyUp(held.spec); released[held.spec.code] = true; }
+  });
   heldKeys = {};
   heldModifiers = {};
 });
@@ -700,15 +698,28 @@ function beginHeldKey(id, el, spec) {
     var modifier = heldModifiers[key];
     if (modifier.active && mods[modifier.name]) modifier.used = true;
   });
-  heldKeys[id] = { spec:spec, el:el, mods:mods };
+  var immediate = !mods.shift && !mods.ctrl && !mods.alt;
+  var alreadyHeld = immediate && Object.keys(heldKeys).some(function (other) {
+    return heldKeys[other].immediate && heldKeys[other].spec.code === spec.code;
+  });
+  heldKeys[id] = { spec:spec, el:el, mods:mods, immediate:immediate };
   el.classList.add('pressed');
+  if (immediate && !alreadyHeld) {
+    if (strokeRunning) syncModifiers(mods);
+    keyDown(spec);
+  }
 }
 function finishHeldKey(id, trigger) {
   var held = heldKeys[id];
   if (!held) return;
   delete heldKeys[id];
   if (!Object.keys(heldKeys).some(function (other) { return heldKeys[other].el === held.el; })) held.el.classList.remove('pressed');
-  if (trigger) queueStroke(held.spec, held.mods);
+  if (held.immediate) {
+    var stillDown = Object.keys(heldKeys).some(function (other) {
+      return heldKeys[other].immediate && heldKeys[other].spec.code === held.spec.code;
+    });
+    if (!stillDown) keyUp(held.spec);
+  } else if (trigger) queueStroke(held.spec, held.mods);
 }
 document.querySelectorAll('.key, .btn:not(.block-shortcut)').forEach(function (el) {
   var spec = KEYMAP[el.dataset.key];
@@ -740,126 +751,8 @@ function finishTouches(event, trigger) {
 document.addEventListener('touchend', function (event) { finishTouches(event, true); }, { passive:false });
 document.addEventListener('touchcancel', function (event) { finishTouches(event, false); }, { passive:false });
 
-/* ---- joystick ----------------------------------------------------------
-   Virtual pointer in pt2 logical coords; OctaMEDIC stick curve:
-   deflection eased toward the touch (lerp 0.35), speed =
-   magnitude^3 * 6.0 px/frame, sub-pixel carry between frames.
-   Cubic, not squared: near the centre the pointer crawls for fine
-   positioning, at the edges it is just as fast as before. */
-var STICK_SPEED = 6.0, STICK_LERP = 0.35;
-var TAP_MAX_MS = 300, TAP_MAX_TRAVEL = 0.25;
-var cursor = { x: PT2_W / 2, y: PT2_H / 2 }; /* virtual pt2 pointer */
-var stick = null;   /* {pointerId, startX, startY, startT, maxTravel} */
-var smoothed = [0, 0], carry = [0, 0], rafId = 0;
-
-function canvasRect() { return canvas.getBoundingClientRect(); }
-/* logical pt2 coords -> client coords on the canvas (render fills it) */
-function logicalToClient(x, y) {
-  var r = canvasRect();
-  return { x: r.left + (x / PT2_W) * r.width, y: r.top + (y / PT2_H) * r.height };
-}
-function clientToLogical(cx, cy) {
-  var r = canvasRect();
-  return {
-    x: Math.max(0, Math.min(PT2_W - 1, (cx - r.left) / r.width * PT2_W)),
-    y: Math.max(0, Math.min(PT2_H - 1, (cy - r.top) / r.height * PT2_H))
-  };
-}
-/* keep the virtual pointer in sync with a real mouse over the canvas.
-   pt2 draws its own pointer sprite at its mouse position, so the
-   native pointer follows the real mouse here just as it follows the
-   joystick (both go through the tracker's mouse position). */
-canvas.addEventListener('mousemove', function (e) {
-  var p = clientToLogical(e.clientX, e.clientY);
-  cursor.x = p.x; cursor.y = p.y;
-});
-function dispatchMouse(type, button) {
-  var c = logicalToClient(cursor.x, cursor.y);
-  var init = {
-    clientX: c.x, clientY: c.y, button: button || 0, buttons: type === 'mousedown' ? 1 : 0,
-    bubbles: true, cancelable: true
-  };
-  canvas.dispatchEvent(new MouseEvent(type, init));
-  try { canvas.dispatchEvent(new PointerEvent(type === 'mousemove' ? 'pointermove' : type === 'mousedown' ? 'pointerdown' : 'pointerup', init)); } catch (e) {}
-}
-function stickDeflection(cx, cy) {
-  var r = stickEl.getBoundingClientRect();
-  var rad = r.width / 2;
-  var dx = (cx - (r.left + rad)) / rad, dy = (cy - (r.top + rad)) / rad;
-  var len = Math.hypot(dx, dy);
-  if (len > 1) { dx /= len; dy /= len; }
-  return [dx, dy];
-}
-function stickStep() {
-  if (!stick) { rafId = 0; return; }
-  var target = stick.deflection;
-  smoothed[0] += (target[0] - smoothed[0]) * STICK_LERP;
-  smoothed[1] += (target[1] - smoothed[1]) * STICK_LERP;
-  var mag = Math.hypot(smoothed[0], smoothed[1]);
-  var step = [0, 0];
-  if (mag >= 0.01) {
-    var speed = mag * mag * mag * STICK_SPEED;
-    step = [smoothed[0] / mag * speed, smoothed[1] / mag * speed];
-  }
-  var total = [step[0] + carry[0], step[1] + carry[1]];
-  var whole = [Math.trunc(total[0]), Math.trunc(total[1])];
-  carry = [total[0] - whole[0], total[1] - whole[1]];
-  if (whole[0] !== 0 || whole[1] !== 0) {
-    cursor.x = Math.max(0, Math.min(PT2_W - 1, cursor.x + whole[0]));
-    cursor.y = Math.max(0, Math.min(PT2_H - 1, cursor.y + whole[1]));
-    dispatchMouse('mousemove');
-  }
-  var rad = stickEl.getBoundingClientRect().width / 2;
-  knobEl.style.transform = 'translate(-50%, -50%) translate(' +
-    (stick.deflection[0] * rad * 0.6) + 'px,' + (stick.deflection[1] * rad * 0.6) + 'px)';
-  rafId = requestAnimationFrame(stickStep);
-}
-stickEl.addEventListener('pointerdown', function (e) {
-  e.preventDefault();
-  focusCanvas();
-  if (stick) return;
-  stick = {
-    pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
-    startT: performance.now(), maxTravel: 0, deflection: stickDeflection(e.clientX, e.clientY)
-  };
-  smoothed = [0, 0]; carry = [0, 0];
-  try { stickEl.setPointerCapture(e.pointerId); } catch (err) {}
-  /* sync pt2's pointer to the virtual cursor right away, so the
-     position is already correct if this touch ends as a tap */
-  dispatchMouse('mousemove');
-  if (!rafId) rafId = requestAnimationFrame(stickStep);
-});
-stickEl.addEventListener('pointermove', function (e) {
-  if (!stick || e.pointerId !== stick.pointerId) return;
-  stick.deflection = stickDeflection(e.clientX, e.clientY);
-  stick.maxTravel = Math.max(stick.maxTravel,
-    Math.hypot(e.clientX - stick.startX, e.clientY - stick.startY));
-});
-function stickEnd(e) {
-  if (!stick || e.pointerId !== stick.pointerId) return;
-  var s = stick; stick = null;
-  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-  smoothed = [0, 0]; carry = [0, 0];
-  knobEl.style.transform = 'translate(-50%, -50%)';
-  var rad = stickEl.getBoundingClientRect().width / 2;
-  var tapped = (performance.now() - s.startT) < TAP_MAX_MS && s.maxTravel < rad * TAP_MAX_TRAVEL;
-  if (tapped) { /* tap-to-click at the pointer's current position.
-     pt2 reads its mouse position once per frame BEFORE it polls the
-     click (readMouseXY then handleInput in the main loop), so a click
-     with no mousemove before it is read at (0,0) — pt2's quit corner
-     ("REALLY QUIT ?"). Sync the position first and let a few frames
-     pass before clicking, so the click lands where the arrow is. */
-    dispatchMouse('mousemove');
-    setTimeout(function () {
-      dispatchMouse('mousedown', 0);
-      dispatchMouse('mouseup', 0);
-      dispatchMouse('click', 0);
-    }, 50);
-  }
-}
-stickEl.addEventListener('pointerup', stickEnd);
-stickEl.addEventListener('pointercancel', stickEnd);
-stickEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+/* ---- relative touchpad ------------------------------------------------ */
+createPT2Touchpad({canvas:canvas, pad:stickEl, width:PT2_W, height:PT2_H, focus:focusCanvas});
 
 /* ---- layout: tracker ratio vs screen ratio decides placement --------
    It is NOT about portrait vs landscape of the screen. Compare the
@@ -1042,29 +935,35 @@ var Module = {
       // continues. If the mount fails, /schwember stays a plain memory
       // dir (created below) and the tracker still boots.
       var mounted = false;
+      Module.persistenceReady = false;
+      Module.persistenceError = null;
       try { FS.mkdir('/schwember'); } catch (e) { /* may already exist */ }
       try {
         FS.mount(IDBFS, {}, '/schwember');
         mounted = true;
       } catch (e) {
+        Module.persistenceError = 'Browser storage could not be opened';
         console.warn('pt2-clone: IDBFS mount failed, running without persistence: ' + e);
       }
-      if (!mounted || typeof indexedDB === 'undefined') return; // nothing async to wait for
+      if (!mounted || typeof indexedDB === 'undefined') { Module.persistenceError = 'Browser storage is unavailable'; return; } // nothing async to wait for
       Module.addRunDependency('pt2-idbfs-mount');
       var settled = false;
       function done() {
         if (settled) return;
         settled = true;
         Module.removeRunDependency('pt2-idbfs-mount');
+        if (Module.updateSaveStatus) Module.updateSaveStatus();
       }
       // Safety: never let a stuck syncfs hang startup forever.
-      setTimeout(done, 5000);
+      setTimeout(function () { if (!settled) { Module.persistenceError = 'Browser storage did not finish loading'; done(); } }, 5000);
       try {
         FS.syncfs(true, function (err) {
-          if (err) console.warn('pt2-clone: IDBFS initial sync failed: ' + err);
+          if (err) { Module.persistenceError = 'Browser storage could not be loaded'; console.warn('pt2-clone: IDBFS initial sync failed: ' + err); }
+          else if (!settled) Module.persistenceReady = true;
           done();
         });
       } catch (e) {
+        Module.persistenceError = 'Browser storage could not be loaded';
         console.warn('pt2-clone: IDBFS initial sync threw: ' + e);
         done();
       }
@@ -1078,10 +977,12 @@ var Module = {
        are in IndexedDB but missing from MEMFS (files and dirs), and
        never touches anything already in MEMFS, so it cannot clobber
        a newer local file. */
+    var restoringIdb = false;
     function mergeIdbIntoMemfs() {
-      return new Promise(function (resolve) {
+      return new Promise(function (resolve, reject) {
         try {
-          if (typeof indexedDB === 'undefined' || typeof FS === 'undefined') return resolve();
+          if (!Module.persistenceReady) return reject(new Error(Module.persistenceError || 'Browser storage is unavailable'));
+          if (typeof indexedDB === 'undefined' || typeof FS === 'undefined') return reject(new Error('Browser storage is unavailable'));
           var req = indexedDB.open('/schwember', 21);
           req.onupgradeneeded = function (e) {
             var db = e.target.result, store;
@@ -1089,14 +990,15 @@ var Module = {
             else store = db.createObjectStore('FILE_DATA');
             if (!store.indexNames.contains('timestamp')) store.createIndex('timestamp', 'timestamp', { unique: false });
           };
-          req.onerror = function () { resolve(); };
+          req.onerror = function () { reject(req.error || new Error('Could not read browser storage')); };
+          req.onblocked = function () { reject(new Error('Browser storage is blocked')); };
           req.onsuccess = function () {
             var db = req.result, tx, store, kr, vr, keys, vals;
             try {
               tx = db.transaction(['FILE_DATA'], 'readonly');
               store = tx.objectStore('FILE_DATA');
               kr = store.getAllKeys(); vr = store.getAll();
-            } catch (e) { try { db.close(); } catch (e2) {} return resolve(); }
+            } catch (e) { try { db.close(); } catch (e2) {} return reject(e); }
             function done() {
               if (keys === undefined || vals === undefined) return;
               try {
@@ -1112,18 +1014,18 @@ var Module = {
                   if (val && (val.mode & 0o170000) === 0o040000) {
                     try { FS.mkdir(key); } catch (e) {}
                   } else if (val && val.contents) {
-                    try { FS.writeFile(key, val.contents); } catch (e) {}
+                    try { restoringIdb = true; FS.writeFile(key, val.contents); if (val.timestamp) FS.utime(key, val.timestamp, val.timestamp); } finally { restoringIdb = false; }
                   }
                 }
-              } catch (e) {}
+              } catch (e) { try { db.close(); } catch (e2) {} reject(e); return; }
               try { db.close(); } catch (e) {}
               resolve();
             }
             kr.onsuccess = function () { keys = kr.result; done(); };
             vr.onsuccess = function () { vals = vr.result; done(); };
-            kr.onerror = vr.onerror = function () { try { db.close(); } catch (e) {} resolve(); };
+            kr.onerror = vr.onerror = function () { try { db.close(); } catch (e) {} reject(kr.error || vr.error || new Error('Could not read browser storage')); };
           };
-        } catch (e) { resolve(); }
+        } catch (e) { reject(e); }
       });
     }
     /* Serialize merges, deletes and stores so a pending flush cannot restore
@@ -1131,9 +1033,108 @@ var Module = {
     var filesystemQueue = Promise.resolve();
     function enqueueFilesystem(work) {
       var result = filesystemQueue.then(work);
-      filesystemQueue = result.catch(function (err) { console.warn('pt2-clone: filesystem operation failed:', err); });
+      filesystemQueue = result.catch(function (err) { Module.storageError = String(err); if (Module.updateSaveStatus) Module.updateSaveStatus(); console.warn('pt2-clone: filesystem operation failed:', err); });
       return result;
     }
+    /* Each closed writable file is copied to IndexedDB in the same queue as
+       all other storage operations, then read back in a fresh transaction. */
+    var pendingSaves = 0, pendingPaths = {}, failedSaves = {}, saveSerial = 0, saveVersions = {}, verifiedSaves = 0;
+    var saveFlashTimer;
+    function updateSaveStatus() {
+      document.body.classList.toggle('save-pending', !!Module.persistenceError || !!Module.storageError || pendingSaves > 0 || Object.keys(failedSaves).length > 0);
+      document.body.dataset.savePending = String(pendingSaves);
+      document.body.dataset.saveVerified = String(verifiedSaves);
+      document.body.dataset.saveFailed = String(Object.keys(failedSaves).length);
+    }
+    function flashSaved() {
+      clearTimeout(saveFlashTimer);
+      document.body.classList.add('save-flash');
+      saveFlashTimer = setTimeout(function () { document.body.classList.remove('save-flash'); updateSaveStatus(); }, 500);
+    }
+    function verifySave(path, snapshot, stat) {
+      return new Promise(function (resolve, reject) {
+        if (!Module.persistenceReady) return reject(new Error(Module.persistenceError || 'Browser storage is unavailable'));
+        var req = indexedDB.open('/schwember', 21);
+        req.onerror = function () { reject(req.error || new Error('Cannot open browser storage')); };
+        req.onblocked = function () { reject(new Error('Browser storage is blocked')); };
+        req.onsuccess = function () {
+          var db = req.result;
+          function fail(err) { db.close(); reject(err || new Error('Browser storage operation failed')); }
+          try {
+            var write = db.transaction(['FILE_DATA'], 'readwrite');
+            write.objectStore('FILE_DATA').put({ timestamp:new Date(stat.mtime), mode:stat.mode, contents:snapshot }, path);
+            write.onerror = function () { fail(write.error); };
+            write.onabort = function () { fail(write.error); };
+            write.oncomplete = function () {
+              try {
+                var read = db.transaction(['FILE_DATA'], 'readonly');
+                var get = read.objectStore('FILE_DATA').get(path), result;
+                get.onsuccess = function () { result = get.result; };
+                read.onerror = function () { fail(read.error); };
+                read.onabort = function () { fail(read.error); };
+                read.oncomplete = function () {
+                  var actual = result && result.contents;
+                  if (!actual || actual.length !== snapshot.length || !snapshot.every(function (byte, i) { return byte === actual[i]; }))
+                    return fail(new Error('Saved bytes did not match'));
+                  db.close(); resolve();
+                };
+              } catch (e) { fail(e); }
+            };
+          } catch (e) { fail(e); }
+        };
+      });
+    }
+    function finishPendingPath(path) {
+      pendingSaves--;
+      if (--pendingPaths[path] <= 0) delete pendingPaths[path];
+    }
+    function trackSavedFile(path) {
+      var version = ++saveSerial, snapshot, stat;
+      saveVersions[path] = version;
+      pendingSaves++; pendingPaths[path] = (pendingPaths[path] || 0) + 1; updateSaveStatus();
+      try {
+        if (path.indexOf('/schwember/') !== 0) throw new Error('File is outside persistent storage');
+        stat = FS.stat(path);
+        snapshot = new Uint8Array(FS.readFile(path));
+      } catch (err) {
+        finishPendingPath(path); failedSaves[path] = String(err); updateSaveStatus();
+        console.error('Save could not be verified:', path, err);
+        return;
+      }
+      enqueueFilesystem(function () { return verifySave(path, snapshot, stat); }).then(function () {
+        finishPendingPath(path); verifiedSaves++;
+        if (saveVersions[path] === version) delete failedSaves[path];
+        updateSaveStatus(); flashSaved();
+      }, function (err) {
+        finishPendingPath(path);
+        if (saveVersions[path] === version) failedSaves[path] = String(err);
+        updateSaveStatus(); console.error('Save could not be verified:', path, err);
+      });
+    }
+    var originalClose = FS.close;
+    FS.close = function (stream) {
+      var path = stream && stream.path, writable = stream && ((stream.flags & 3) !== 0);
+      var result;
+      try { result = originalClose.apply(this, arguments); }
+      catch (err) {
+        if (writable && path && (path.indexOf('/schwember/') === 0 || /\.mod$/i.test(path))) { failedSaves[path] = String(err); updateSaveStatus(); }
+        throw err;
+      }
+      if (!restoringIdb && (Module.persistenceReady || Module.persistenceError) && writable && path && (path.indexOf('/schwember/') === 0 || /\.mod$/i.test(path))) trackSavedFile(path);
+      return result;
+    };
+    /* Retry only unverified saves, not every file in the workspace. The
+       current in-memory bytes are captured again before each retry. */
+    setInterval(function () {
+      if (!Module.persistenceReady || pendingSaves) return;
+      Object.keys(failedSaves).forEach(function (path) {
+        if (path.indexOf('/schwember/') !== 0) return;
+        try { FS.stat(path); trackSavedFile(path); } catch (err) { /* stay red */ }
+      });
+    }, 5000);
+    Module.getSaveStatus = function () { return { pending:pendingSaves, pendingPaths:Object.keys(pendingPaths), failed:Object.keys(failedSaves), error:Module.persistenceError || Module.storageError }; };
+    Module.updateSaveStatus = updateSaveStatus;
+    updateSaveStatus();
     function storeFilesystem() {
       return new Promise(function (resolve, reject) {
         try { FS.syncfs(function (err) { if (err) reject(err); else resolve(); }); }
@@ -1163,6 +1164,26 @@ var Module = {
         });
       });
     };
+    Module.moveStoredPath = function (source, destination) {
+      function valid(path) { return typeof path === 'string' && path.indexOf('/schwember/') === 0 && !path.slice(1).split('/').some(function (part) { return part === '.' || part === '..' || part === ''; }); }
+      if (!valid(source) || !valid(destination) || destination.indexOf(source + '/') === 0)
+        return Promise.reject(new Error('Invalid move'));
+      return enqueueFilesystem(function () {
+        if (Object.keys(failedSaves).some(function (path) { return path === source || path.indexOf(source + '/') === 0; }))
+          throw new Error('Wait for the source to be saved before moving it');
+        return mergeIdbIntoMemfs().then(function () {
+          try { FS.lstat(destination); throw new Error('An item with that name already exists'); }
+          catch (err) { if (!err || err.errno !== 44) throw err; }
+          var cwd = FS.cwd();
+          if (cwd === source || cwd.indexOf(source + '/') === 0) throw new Error('The tracker is using this folder');
+          FS.rename(source, destination);
+          return storeFilesystem().catch(function (err) {
+            try { FS.rename(destination, source); } catch (rollback) { console.error('Move rollback failed:', rollback); }
+            throw err;
+          });
+        });
+      });
+    };
     Module.writeStoredFile = function (path, bytes, timestamp) {
       if (typeof path !== 'string' || path.indexOf('/schwember/') !== 0 || path.slice(1).split('/').some(function (part) { return !part || part === '.' || part === '..'; }))
         return Promise.reject(new Error('Invalid path'));
@@ -1177,7 +1198,10 @@ var Module = {
         });
       });
     };
-    function flush() { return enqueueFilesystem(function () { return mergeIdbIntoMemfs().then(storeFilesystem); }); }
+    function flush() { return enqueueFilesystem(function () {
+      if (Object.keys(failedSaves).length) throw new Error('A file save could not be verified');
+      return mergeIdbIntoMemfs().then(storeFilesystem).then(function () { Module.storageError = null; updateSaveStatus(); });
+    }); }
     Module.flushFilesystem = flush;
     setInterval(function () { enqueueFilesystem(mergeIdbIntoMemfs); }, 2000);
     setInterval(flush, 10000);
