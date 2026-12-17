@@ -25,8 +25,9 @@ const context = {
   setTimeout(callback) { timers.push(callback); }, Object, String
 };
 vm.createContext(context);
-const source = fs.readFileSync('src/shell.html','utf8');
-vm.runInContext(source.slice(source.indexOf('var heldKeys = {}'), source.indexOf('/* ---- joystick')), context);
+vm.runInContext(fs.readFileSync('src/shim/pt2-api.js','utf8'), context);
+const source = fs.readFileSync('src/slop/pt2-touch-keyboard.js','utf8');
+vm.runInContext(source.slice(source.indexOf('var heldKeys = {}')), context);
 function flush() { while (timers.length) timers.shift()(); }
 function codes() { return sent.map(e => `${e.type}:${e.code}`); }
 function reset() { flush(); sent.length = 0; }

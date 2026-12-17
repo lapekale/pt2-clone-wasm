@@ -11,7 +11,7 @@ function zipFile(name, contents) {
   const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(directory.length + filename.length, 12); end.writeUInt32LE(centralOffset, 16);
   return Buffer.concat([local, filename, packed, directory, filename, end]);
 }
-const source = fs.readFileSync('src/files.html', 'utf8');
+const source = fs.readFileSync('src/slop/files.html', 'utf8');
 const code = source.slice(source.indexOf('function readZipDirectory('), source.indexOf('/* --- Tree model built'));
 const saved = new Map([['/schwember/test.wav', {}]]), messages = [], progress = [];
 const context = {DataView, TextDecoder, Uint8Array, Blob, Response, DecompressionStream, Promise, Error, Date, Set,

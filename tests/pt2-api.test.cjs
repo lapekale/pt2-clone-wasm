@@ -1,0 +1,15 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+const events=[], files=new Map();
+const canvas={dispatchEvent:e=>events.push(e),getBoundingClientRect:()=>({left:10,top:20,width:640,height:510})};
+const filesystem={mkdirTree(){},writeFile:(p,b)=>files.set(p,b),readFile:p=>files.get(p),readdir:()=>['.','..','song.mod']};
+const context={URL, Error, Promise, console, KeyboardEvent:class{constructor(type,init){this.type=type;Object.assign(this,init)}},MouseEvent:class{constructor(type,init){this.type=type;Object.assign(this,init)}},document:{baseURI:'https://example.test/app/',createElement:()=>({}),head:{appendChild(){}}}};
+vm.createContext(context);vm.runInContext(fs.readFileSync('src/shim/pt2-api.js','utf8'),context);
+const tracker=context.PT2Wasm.bind(canvas,{FS:filesystem});
+tracker.keyDown({key:'z',code:'KeyZ',keyCode:90});tracker.keyUp({key:'z',code:'KeyZ',keyCode:90});
+assert.deepEqual(events.map(e=>e.type),['keydown','keypress','keyup']);
+tracker.pointer('mousedown',160,127.5,2);assert.equal(events.at(-1).clientX,330);assert.equal(events.at(-1).clientY,275);assert.equal(events.at(-1).buttons,2);
+tracker.writeFile('song.mod',new Uint8Array([1,2]));assert.deepEqual([...tracker.readFile('song.mod')],[1,2]);
+assert.throws(()=>tracker.writeFile('../other',new Uint8Array()),/relative file path/);
+assert.deepEqual(Array.from(tracker.listFiles()),['song.mod']);
+console.log('PT2 API: input, pointer coordinates and file access passed.');

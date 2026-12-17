@@ -11,7 +11,7 @@
 # Output: www/ is the complete web root — everything needed for the web,
 # nothing more, all in one flat directory: pt2-clone.html (+ pt2-clone.js,
 # pt2-clone.wasm, pt2-clone.data, built from the single shell template
-# src/shell.html) and staged copies of the file manager, start page,
+# src/slop/shell.html) and staged copies of the file manager, start page,
 # PWA manifest, service worker and icons from src/ (files.html,
 # index.html, manifest.json, sw.js, icon-192.png, icon-512.png,
 # icon-maskable-512.png, apple-touch-icon.png). The shell has one footer
@@ -29,7 +29,7 @@
 # http://localhost:8000/files.html (file manager).
 #
 # WASM-ONLY: this build modifies NO upstream file. All web adaptation lives
-# in src/pt2_wasm_shim.c, linked together with the pt2-clone/src/
+# in src/shim/pt2_wasm_shim.c, linked together with the pt2-clone/src/
 # submodule sources (the upstream repo, pinned at master). The shim adapts
 # the original code purely by linker interposition
 # (-Wl,--wrap=<func> below): every call the original code makes to a wrapped
@@ -79,7 +79,8 @@ EMCC ?= emcc
 EMSDK ?= $(HOME)/emsdk
 
 SRC_DIR := pt2-clone/src
-WEB_DIR := src
+WEB_DIR := src/slop
+SHIM_DIR := src/shim
 OUT_DIR := www
 TARGET  := $(OUT_DIR)/pt2-clone
 
@@ -87,17 +88,18 @@ SOURCES := $(wildcard $(SRC_DIR)/*.c) \
            $(wildcard $(SRC_DIR)/gfx/*.c) \
            $(wildcard $(SRC_DIR)/modloaders/*.c) \
            $(wildcard $(SRC_DIR)/smploaders/*.c) \
-           $(WEB_DIR)/pt2_wasm_shim.c
+           $(SHIM_DIR)/pt2_wasm_shim.c
 
 EMCCFLAGS := -O3 -ffast-math -DNDEBUG -Ipt2-clone/src \
              -sUSE_SDL=2 \
              -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 \
              -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 \
              -sEXPORTED_FUNCTIONS=_main,_updateScopes,_pt2_resume_audio \
+             -sEXPORTED_RUNTIME_METHODS=FS \
              --js-library $(EMSDK)/upstream/emscripten/src/lib/libidbfs.js \
              -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE='$$IDBFS' \
              --shell-file $(OUT_DIR)/.build-shell.html \
-             --preload-file $(WEB_DIR)/protracker-web.ini@/defaults/protracker.ini \
+             --preload-file $(SHIM_DIR)/protracker-web.ini@/defaults/protracker.ini \
              -Wl,--wrap=hpc_Wait \
              -Wl,--wrap=keyDownHandler -Wl,--wrap=keyUpHandler -Wl,--wrap=handleKeyRepeat \
              -Wl,--wrap=SDL_GetGlobalMouseState \
@@ -113,13 +115,13 @@ PORT ?= 8000
 
 all: $(TARGET).html
 
-$(TARGET).html: $(SOURCES) $(WEB_DIR)/shell.html $(WEB_DIR)/build_version.py Makefile $(WEB_DIR)/protracker-web.ini $(WEB_DIR)/index.html $(WEB_DIR)/files.html $(WEB_DIR)/scales.js $(WEB_DIR)/drive.js $(WEB_DIR)/large-archives.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png
+$(TARGET).html: $(SOURCES) $(WEB_DIR)/shell.html $(WEB_DIR)/build_version.py Makefile $(SHIM_DIR)/protracker-web.ini $(WEB_DIR)/index.html $(WEB_DIR)/files.html $(WEB_DIR)/scales.js $(WEB_DIR)/drive.js $(WEB_DIR)/large-archives.js $(SHIM_DIR)/pt2-api.js $(WEB_DIR)/pt2-touch-keyboard.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png
 	@mkdir -p $(OUT_DIR)
 	python3 $(WEB_DIR)/build_version.py $(WEB_DIR)/shell.html $(OUT_DIR)/.build-shell.html pt2-clone
 	$(EMCC) $(SOURCES) $(EMCCFLAGS) -o $(TARGET).html
 	@mv $(OUT_DIR)/.build-version.json $(OUT_DIR)/build-version.json
 	@sed -e 's|\.\./www/||g' $(WEB_DIR)/index.html > $(OUT_DIR)/index.html
-	@cp $(WEB_DIR)/files.html $(WEB_DIR)/scales.js $(WEB_DIR)/drive.js $(WEB_DIR)/large-archives.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png $(OUT_DIR)/
+	@cp $(WEB_DIR)/files.html $(WEB_DIR)/scales.js $(WEB_DIR)/drive.js $(WEB_DIR)/large-archives.js $(SHIM_DIR)/pt2-api.js $(WEB_DIR)/pt2-touch-keyboard.js $(WEB_DIR)/manifest.json $(WEB_DIR)/sw.js $(WEB_DIR)/icon-192.png $(WEB_DIR)/icon-512.png $(WEB_DIR)/icon-maskable-512.png $(WEB_DIR)/apple-touch-icon.png $(OUT_DIR)/
 	@rm -f $(OUT_DIR)/pitch.js
 	@ls -l $(TARGET).html $(TARGET).js $(TARGET).wasm $(TARGET).data $(OUT_DIR)/index.html $(OUT_DIR)/files.html $(OUT_DIR)/manifest.json $(OUT_DIR)/sw.js
 

@@ -9,7 +9,7 @@ const context = {Module:{}, Promise, Error, Date, isNaN, restoringIdb:false, fai
  verifySave:async(path,bytes,stat)=>{if(fail) throw Error('storage failed');db.set(path,{contents:Uint8Array.from(bytes),timestamp:stat.mtime});},
  FS:{mkdirTree(){},writeFile(path,bytes,opts){assert(context.restoringIdb);assert(opts.canOwn);files.set(path,{bytes,mtime:new Date()});},utime(path,a){files.get(path).mtime=new Date(a)},stat(path){return files.get(path)}}};
 vm.createContext(context);
-const source=fs.readFileSync('src/shell.html','utf8');
+const source=fs.readFileSync('src/slop/shell.html','utf8');
 vm.runInContext(source.slice(source.indexOf('    Module.writeStoredFile ='),source.indexOf('    function flush()')),context);
 (async()=>{
  db.set('/schwember/archive.zip',{contents:new Uint8Array([9]),timestamp:new Date('2026-01-01')});

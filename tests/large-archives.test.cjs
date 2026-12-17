@@ -15,7 +15,7 @@ const db={createObjectStore(){},transaction(names){
 }};
 const indexedDB={open(){const req={};setImmediate(()=>{req.result=db;req.onupgradeneeded?.();req.onsuccess?.();});return req;}};
 const ctx={indexedDB, Blob, Uint8Array, Uint32Array, crypto:webcrypto, Date, Error, Promise, console};vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('src/large-archives.js','utf8')+'\nthis.archives=largeArchives;',ctx);
+vm.runInContext(fs.readFileSync('src/slop/large-archives.js','utf8')+'\nthis.archives=largeArchives;',ctx);
 const streamOf = bytes => new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=65536)c.enqueue(bytes.subarray(i,i+65536));c.close();}});
 (async()=>{
  const bytes=new Uint8Array(5*1024*1024+17);for(let i=0;i<bytes.length;i++)bytes[i]=i%251;

@@ -23,7 +23,7 @@ const context = {
 let queue = Promise.resolve();
 context.enqueueFilesystem = fn => { const result=queue.then(fn); queue=result.catch(()=>{}); return result; };
 vm.createContext(context);
-const source=fs.readFileSync('src/shell.html','utf8');
+const source=fs.readFileSync('src/slop/shell.html','utf8');
 vm.runInContext(source.slice(source.indexOf('    var pendingSaves ='), source.indexOf('    function storeFilesystem()')),context);
 const turn = () => new Promise(resolve=>setImmediate(resolve));
 async function settle() { for (let i=0;i<12;i++) await turn(); }

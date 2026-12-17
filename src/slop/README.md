@@ -1,14 +1,13 @@
 # pt2-clone — WebAssembly build
 
 ProTracker 2.3D clone running in the browser, built from the upstream
-sources in the `pt2-clone/` submodule with zero modifications. All
-web-specific code lives in `src/`: one C shim, the single shell (with
-the touch controls), web defaults, file manager and start page. The
+sources in the `pt2-clone/` submodule with zero modifications. Web-specific code is split between `src/shim/` (the C and JavaScript
+shims and defaults) and `src/slop/` (the tracker UI and file manager). The
 build itself is the top-level `Makefile`.
 
 ## What is in this directory
 
-- `pt2_wasm_shim.c` — adapts the original code to the browser purely by
+- `../shim/pt2_wasm_shim.c` — adapts the original code to the browser purely by
   linker interposition (`-Wl,--wrap=<func>`): yielding the blocking main
   loop once per frame, window-relative mouse coords, synchronous
   file-lister and MOD2WAV threads, and the audio-resume helper. The
@@ -17,7 +16,7 @@ build itself is the top-level `Makefile`.
   bars — piano keyboard, buttons, trackpad — are toggled by the footer
   checkbox "Show touch controls", remembered in localStorage; with the
   bars off the tracker fills the screen.
-- `protracker-web.ini` — web defaults (`HWMOUSE=FALSE`, so the tracker
+- `../shim/protracker-web.ini` — web defaults (`HWMOUSE=FALSE`, so the tracker
   draws its own pointer sprite, whose colour shows the mode).
 
 ## Build

@@ -23,6 +23,8 @@ make serve
 
 Open http://localhost:8000/.
 
+To use the tracker in another web app, see [Embedding the tracker](docs/embedding.md).
+
 ## License
 
 The WebAssembly wrapper uses the [VibeCoded AI-Slop License](LICENSE). The original tracker submodule and other third-party components keep their own licenses.

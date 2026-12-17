@@ -16,7 +16,7 @@ const context = {
     return cached.get(url);
   }}
 };
-vm.createContext(context); vm.runInContext(fs.readFileSync('src/sw.js','utf8'),context);
+vm.createContext(context); vm.runInContext(fs.readFileSync('src/slop/sw.js','utf8'),context);
 async function request(url, mode='navigate', accept='text/html') {
   let response;
   handlers.fetch({request:{method:'GET',url,mode,headers:{get:()=>accept}},respondWith(value){response=value;}});

@@ -55,7 +55,7 @@ const context = {console, XMLHttpRequest:MockXHR, URL, URLSearchParams, Response
  google:{accounts:{oauth2:{initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:'test',expires_in:3600})})}}}
 };
 context.window=context; context.parent=context; context.globalThis=context;
-vm.createContext(context); vm.runInContext(fs.readFileSync('src/drive.js','utf8'),context);
+vm.createContext(context); vm.runInContext(fs.readFileSync('src/slop/drive.js','utf8'),context);
 (async()=>{
  elements.driveConnectBtn.onclick(); assert.equal(context.driveSync.connected(),true);
  let items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');

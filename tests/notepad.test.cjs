@@ -10,7 +10,7 @@ const context = {$: id=>nodes[id], window:{}, TextDecoder, TextEncoder, Uint8Arr
  getTrackerSaveStatus:()=>null, putEntry:async(key,entry)=>{written=entry.contents;stored=entry;}, refresh:async()=>{}, showFileToast:msg=>{toast=msg;}, MODE_FILE:33188};
 context.window.parent=context.window;
 vm.createContext(context);
-const source=fs.readFileSync('src/files.html','utf8');
+const source=fs.readFileSync('src/slop/files.html','utf8');
 vm.runInContext(source.slice(source.indexOf('let notepadFile ='),source.indexOf('let audioItem =')),context);
 context.readStoredEntry=async()=>stored;
 (async()=>{

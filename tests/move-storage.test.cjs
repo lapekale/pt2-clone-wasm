@@ -12,7 +12,7 @@ const context = {
     rename(from,to){calls.push([from,to]); if (!paths.has(from)) throw Error('missing source'); const moved=[...paths].filter(p=>p===from||p.startsWith(from+'/')); for(const p of moved) paths.delete(p); for(const p of moved) paths.add(to+p.slice(from.length));} }
 };
 vm.createContext(context);
-const text=fs.readFileSync('src/shell.html','utf8');
+const text=fs.readFileSync('src/slop/shell.html','utf8');
 vm.runInContext(text.slice(text.indexOf('    Module.moveStoredPath ='), text.indexOf('    Module.writeStoredFile =')),context);
 (async()=>{
   await context.Module.moveStoredPath('/schwember/a.mod','/schwember/folder/a.mod');
