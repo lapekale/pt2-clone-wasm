@@ -45,6 +45,55 @@
     }
     return response;
   }
+  function uploadRequest(url, options, transfer) {
+    if (!connected()) { invalidate(); return Promise.reject(new Error('Google Drive connection expired. Connect again.')); }
+    // Fetch does not expose upload progress. XHR reports bytes sent without
+    // changing the existing authenticated multipart/resumable protocol.
+    if (typeof XMLHttpRequest === 'undefined') return api(url, options);
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(options.method, url, true);
+      xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+      for (const [key, value] of Object.entries(options.headers || {})) xhr.setRequestHeader(key, value);
+      xhr.upload.onprogress = event => transfer.update(event.loaded, event.lengthComputable ? event.total : 0);
+      xhr.upload.onload = () => transfer.update(0, 0, 'Waiting for Google Drive…');
+      xhr.onerror = () => reject(new Error('Could not connect to Google Drive'));
+      xhr.onabort = () => reject(new Error('Upload cancelled'));
+      xhr.onload = () => {
+        if (xhr.status === 401) { invalidate(); reject(new Error('Google Drive connection expired. Connect again.')); return; }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          let message = 'HTTP ' + xhr.status;
+          try { message = JSON.parse(xhr.responseText).error?.message || message; } catch (_) {}
+          reject(new Error(message)); return;
+        }
+        resolve(xhr);
+      };
+      xhr.send(options.body);
+    });
+  }
+  async function readDriveDownload(response, transfer, expectedSize) {
+    const header = Number(response.headers.get('Content-Length'));
+    const total = header > 0 ? header : Number(expectedSize) || 0;
+    if (!response.body?.getReader) return new Uint8Array(await response.arrayBuffer());
+    const reader = response.body.getReader();
+    // Most Drive downloads provide their size. Fill one buffer as data
+    // arrives instead of retaining all chunks and allocating a second copy.
+    let result = total > 0 ? new Uint8Array(total) : null;
+    const chunks = []; let length = 0;
+    while (true) {
+      const part = await reader.read(); if (part.done) break;
+      if (result && length + part.value.length <= result.length) result.set(part.value, length);
+      else {
+        if (result) { chunks.push(result.subarray(0, length)); result = null; }
+        chunks.push(part.value);
+      }
+      length += part.value.length; transfer.update(length, total);
+    }
+    if (result) return length === result.length ? result : result.slice(0, length);
+    result = new Uint8Array(length); let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+    return result;
+  }
   function escapeQuery(value) { return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
   async function children(parent) {
     const list = [];
@@ -86,11 +135,20 @@
     return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
   }
   async function localEntry(key) {
-    return (await getAllEntries()).find(entry => entry.key === key);
+    const value = await readStoredEntry(key);
+    return value ? {key, value} : null;
   }
   async function statusFor(local, remote) {
     if (!remote) return {driveClass:'unknown', driveLabel:'Not in Drive'};
     if (!local) return {driveClass:'newer', driveLabel:'! Drive only'};
+    if (local.largeArchive) {
+      const a = local.largeArchive;
+      if (a.driveId === remote.id && a.driveChecksum && a.driveChecksum === remote.sha256Checksum && a.driveModified === remote.modifiedTime) return {driveClass:'same', driveLabel:'● Up to date'};
+      const remoteMs = new Date(remote.modifiedTime).getTime(), localMs = new Date(a.timestamp).getTime();
+      if (remoteMs > localMs + 1000) return {driveClass:'newer', driveLabel:'! Drive is newer'};
+      if (localMs > remoteMs + 1000) return {driveClass:'older', driveLabel:'● Drive is older'};
+      return {driveClass:'unknown', driveLabel:'? Contents not verified'};
+    }
     if (remote.sha256Checksum) {
       const entry = await localEntry(local.key);
       if (entry?.value?.contents) {
@@ -139,15 +197,16 @@
     return merged.sort((a,b) => a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1);
   }
   async function upload(item) {
+    if (item.driveClass === 'newer' && !confirm('The Drive copy is newer. Replace it with the local file?')) return;
+    const transfer = startTransfer('Uploading ' + item.name + ' to Drive');
     try {
-      if (item.driveClass === 'newer' && !confirm('The Drive copy is newer. Replace it with the local file?')) return;
       setStatus('Uploading ' + item.name + ' to Drive…');
       if (window.parent !== window) {
         const tracker = window.parent.Module;
         if (!tracker?.flushFilesystem) throw new Error('Tracker storage is not ready');
         await tracker.flushFilesystem();
       }
-      const entry = await localEntry(item.key);
+      const entry = item.largeArchive ? {value:{contents:await largeArchives.blob(item.largeArchive), timestamp:item.largeArchive.timestamp}} : await localEntry(item.key);
       if (!entry?.value?.contents) throw new Error('Local file no longer exists');
       const folder = await folderFor(parentPath(item.key), true);
       const matches = (await children(folder)).filter(f => f.name === item.name);
@@ -159,7 +218,7 @@
       if (!matches.length) meta.parents = [folder];
       const uploadUrl = UPLOAD + (matches.length ? '/' + encodeURIComponent(matches[0].id) : '');
       const method = matches.length ? 'PATCH' : 'POST';
-      if (entry.value.contents.byteLength > 5 * 1024 * 1024) {
+      if ((entry.value.contents.byteLength ?? entry.value.contents.size) > 5 * 1024 * 1024) {
         const session = await api(uploadUrl + '?uploadType=resumable', {
           method, headers:{'Content-Type':'application/json; charset=UTF-8', 'X-Upload-Content-Type':'application/octet-stream'},
           body:JSON.stringify(meta)
@@ -167,7 +226,7 @@
         const location = session.headers.get('Location');
         const target = location && new URL(location);
         if (!target || target.protocol !== 'https:' || target.hostname !== 'www.googleapis.com') throw new Error('Invalid Drive upload session');
-        await api(target.href, {method:'PUT', headers:{'Content-Type':'application/octet-stream'}, body:new Blob([entry.value.contents])});
+        await uploadRequest(target.href, {method:'PUT', headers:{'Content-Type':'application/octet-stream'}, body:new Blob([entry.value.contents])}, transfer);
       } else {
         const boundary = 'pt2_' + crypto.randomUUID().replace(/-/g, '');
         const body = new Blob([
@@ -175,22 +234,39 @@
           '\r\n--' + boundary + '\r\nContent-Type: application/octet-stream\r\n\r\n', entry.value.contents,
           '\r\n--' + boundary + '--\r\n'
         ]);
-        await api(uploadUrl + '?uploadType=multipart&fields=id,name,modifiedTime,sha256Checksum', {method, headers:{'Content-Type':'multipart/related; boundary=' + boundary}, body});
+        await uploadRequest(uploadUrl + '?uploadType=multipart&fields=id,name,modifiedTime,sha256Checksum', {method, headers:{'Content-Type':'multipart/related; boundary=' + boundary}, body}, transfer);
       }
+      transfer.update(0, 0, 'Updating file list…');
       await refresh();
+      transfer.finish('Uploaded ' + item.name + ' to Drive.');
       setStatus('Uploaded ' + item.name + ' to Drive.');
-    } catch (error) { failure('Upload failed', error); }
+    } catch (error) { transfer.fail('Upload failed: ' + (error.message || error)); failure('Upload failed', error); }
   }
   async function download(item) {
+    if (!item.drive) return;
+    if (!item.driveOnly && !confirm('Replace the local file "' + item.name + '" with the Drive copy?')) return;
+    const transfer = startTransfer('Downloading ' + item.name + ' from Drive');
     try {
-      if (!item.drive) return;
-      if (!item.driveOnly && !confirm('Replace the local file "' + item.name + '" with the Drive copy?')) return;
       setStatus('Downloading ' + item.name + ' from Drive…');
       const folder = await folderFor(parentPath(item.key), false);
       const matches = folder ? (await children(folder)).filter(f => f.name === item.name) : [];
       if (matches.length !== 1 || matches[0].id !== item.drive.id || matches[0].modifiedTime !== item.drive.modifiedTime) throw new Error('Drive file changed since the list was loaded. Refresh and try again.');
+      // Large ZIPs stay outside IDBFS and are streamed into small persistent
+      // chunks. This avoids copying the whole archive into tracker memory.
+      const zipSize = Number(item.drive.size);
+      const useLargeArchive = /\.zip$/i.test(item.name) && (!zipSize || zipSize > 32 * 1024 * 1024);
+      if (useLargeArchive && !item.driveOnly && !item.largeArchive) throw new Error('This ZIP already exists in tracker storage. Move or rename the local copy before downloading.');
       const response = await api(API + '/' + encodeURIComponent(item.drive.id) + '?alt=media');
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (useLargeArchive) {
+        if (!response.body?.getReader) throw new Error('This browser cannot stream this large archive');
+        const expected = Number(item.drive.size) || Number(response.headers.get('Content-Length')) || 0;
+        await largeArchives.saveStream(item.key, response.body, expected, item.drive.modifiedTime || new Date().toISOString(), item.drive,
+          (loaded,total,phase) => transfer.update(loaded,total,phase));
+        await refresh(); transfer.finish('Downloaded ' + item.name + ' from Drive.');
+        setStatus('Downloaded ' + item.name + ' from Drive.'); return;
+      }
+      const bytes = await readDriveDownload(response, transfer, item.drive.size);
+      transfer.update(0, 0, 'Saving ' + item.name + '…');
       const timestamp = item.drive.modifiedTime || new Date().toISOString();
       if (window.parent !== window) {
         const tracker = window.parent.Module;
@@ -200,9 +276,14 @@
         await ensureDirEntry(parentPath(item.key));
         await putEntry(item.key, {timestamp:new Date(timestamp), mode:MODE_FILE, contents:bytes});
       }
+      let saved = await localEntry(item.key);
+      if (!saved?.value?.contents || saved.value.contents.byteLength !== bytes.byteLength) throw new Error('The saved file could not be verified');
+      if (!saved.value.contents.every((byte, i) => byte === bytes[i])) throw new Error('The saved file does not match the downloaded file');
+      saved = null; // Release the read-back copy before rebuilding the list.
       await refresh();
+      transfer.finish('Downloaded ' + item.name + ' from Drive.');
       setStatus('Downloaded ' + item.name + ' from Drive.');
-    } catch (error) { failure('Download failed', error); }
+    } catch (error) { transfer.fail('Download failed: ' + (error.message || error)); failure('Download failed', error); }
   }
   async function trash(item) {
     if (!item.drive || item.driveConflict) throw new Error('Drive copy is unavailable or ambiguous. Refresh the list.');

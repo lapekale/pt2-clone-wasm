@@ -29,11 +29,27 @@ async function fakeFetch(url, opt={}) {
   }
   throw Error('unexpected '+method+' '+url);
 }
+const transferEvents = [];
+class MockXHR {
+  constructor() { this.upload = {}; this.headers = {}; }
+  open(method, url) { this.method=method; this.url=url; }
+  setRequestHeader(key,value) { this.headers[key]=value; }
+  async send(body) {
+    try {
+      this.upload.onprogress?.({loaded:body.size, total:body.size, lengthComputable:true});
+      this.upload.onload?.();
+      const response = await fakeFetch(this.url, {method:this.method, headers:this.headers, body});
+      this.status=response.status; this.responseText=await response.text(); this.onload();
+    } catch (e) { this.onerror(); }
+  }
+}
+let streamedArchive = null;
 const localStorage = {value:'123-abc.apps.googleusercontent.com', getItem(){return this.value},setItem(k,v){this.value=v}};
-const context = {console, URL, URLSearchParams, Response, Headers, Blob, Date, Uint8Array, Number, Map, Array, Error, Promise, crypto:webcrypto, localStorage,
+const context = {console, XMLHttpRequest:MockXHR, URL, URLSearchParams, Response, Headers, Blob, Date, Uint8Array, Number, Map, Array, Error, Promise, crypto:webcrypto, localStorage,
+ largeArchives:{saveStream:async(path,body,expected,ts,remote,progress)=>{streamedArchive={path,expected,data:await new Response(body).text()}; progress(5,expected);}},
  document:{createElement:()=>({}),head:{appendChild(){}}},
- $:id=>elements[id], setStatus:msg=>{lastStatus=msg}, CONFIG:{MOUNT:'/schwember'}, MODE_FILE:0o100644,
- getAllEntries:async()=>[...store].map(([key,value])=>({key,value})),
+ $:id=>elements[id], startTransfer:()=>({update(...args){transferEvents.push(['update',...args]);},finish(message){transferEvents.push(['finish',message]);},fail(message){transferEvents.push(['fail',message]);}}), setStatus:msg=>{lastStatus=msg}, CONFIG:{MOUNT:'/schwember'}, MODE_FILE:0o100644,
+ getAllEntries:async()=>[...store].map(([key,value])=>({key,value})), readStoredEntry:async key=>store.get(key),
  joinPath:(dir,name)=>dir+'/'+name, parentPath:p=>p.slice(0,p.lastIndexOf('/')), currentDir:'/schwember',
  ensureDirEntry:async()=>{}, putEntry:async(k,v)=>store.set(k,v), refresh:async()=>{}, confirm:()=>true, fetch:fakeFetch,
  google:{accounts:{oauth2:{initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:'test',expires_in:3600})})}}}
@@ -44,7 +60,7 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('src/drive.js','utf8'
  elements.driveConnectBtn.onclick(); assert.equal(context.driveSync.connected(),true);
  let items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
  assert.equal(items[0].driveLabel,'Not in Drive');
- await context.driveSync.upload(items[0]); assert.match(lastStatus,/Uploaded/); assert.equal(remote[0].name,'schwember'); assert.equal(remote[1].content,'hello');
+ await context.driveSync.upload(items[0]); assert(transferEvents.some(e=>e[0]==='update' && e[1]>0)); assert(transferEvents.some(e=>e[0]==='finish' && /Uploaded/.test(e[1]))); assert.match(lastStatus,/Uploaded/); assert.equal(remote[0].name,'schwember'); assert.equal(remote[1].content,'hello');
  items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
  assert.equal(items[0].driveClass,'same');
  remote[1].content='older'; remote[1].sha256Checksum=createHash('sha256').update('older').digest('hex'); remote[1].modifiedTime='2026-01-01T00:00:00Z';
@@ -53,8 +69,11 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('src/drive.js','utf8'
  remote[1].content='new'; remote[1].sha256Checksum=createHash('sha256').update('new').digest('hex'); remote[1].modifiedTime='2026-01-03T00:00:00Z';
  items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
  assert.equal(items[0].driveClass,'newer');
- await context.driveSync.download(items[0]); assert.equal(new TextDecoder().decode(store.get('/schwember/a.mod').contents),'new'); assert.equal(store.get('/schwember/a.mod').timestamp.toISOString(),'2026-01-03T00:00:00.000Z');
+ await context.driveSync.download(items[0]); assert(transferEvents.some(e=>e[0]==='finish' && /Downloaded/.test(e[1]))); assert.equal(new TextDecoder().decode(store.get('/schwember/a.mod').contents),'new'); assert.equal(store.get('/schwember/a.mod').timestamp.toISOString(),'2026-01-03T00:00:00.000Z');
  items=await context.driveSync.mergeItems([], '/schwember'); assert.equal(items[0].driveOnly,true); assert.equal(items[0].driveClass,'newer');
+ remote[1].name='archive.zip'; remote[1].size=33*1024*1024;
+ items=await context.driveSync.mergeItems([], '/schwember'); await context.driveSync.download(items[0]);
+ assert.equal(streamedArchive.path,'/schwember/archive.zip'); assert.equal(streamedArchive.expected,33*1024*1024); assert.equal(streamedArchive.data,'new');
  remote[1].modifiedTime='2026-01-04T00:00:00Z';
  await assert.rejects(context.driveSync.trash(items[0]), /changed/); assert.equal(remote[1].trashed, undefined);
  items=await context.driveSync.mergeItems([], '/schwember'); await context.driveSync.trash(items[0]);

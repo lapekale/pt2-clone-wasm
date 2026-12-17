@@ -7,7 +7,7 @@
 //
 // No install button or prompt is wired in the UI: the browser (or iOS
 // "Add to Home Screen") offers installation from the manifest on its own.
-const PWA_CACHE_NAME = 'pt2-clone-v76';
+const PWA_CACHE_NAME = 'pt2-clone-v96';
 const PWA_URLS_TO_CACHE = [
   './',
   './pt2-clone.html',
@@ -22,6 +22,7 @@ const PWA_URLS_TO_CACHE = [
   './files.html',
   './scales.js',
   './drive.js',
+  './large-archives.js',
   './index.html'
 ];
 const PWA_FALLBACK_URL = './pt2-clone.html';
@@ -56,7 +57,9 @@ self.addEventListener('fetch', event => {
   const isNavigation = event.request.mode === 'navigate';
   const acceptsHtml = event.request.headers.get('accept')?.includes('text/html');
 
-  const isAppAsset = /\/pt2-clone\.(js|wasm|data)$/.test(new URL(event.request.url).pathname);
+  const requestPath = new URL(event.request.url).pathname;
+  const isAppAsset = /\/pt2-clone\.(js|wasm|data)$/.test(requestPath);
+  const isFilesPage = /\/files\.html$/.test(requestPath);
 
   if (isNavigation || acceptsHtml || isAppAsset) {
     event.respondWith(
@@ -68,7 +71,11 @@ self.addEventListener('fetch', event => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request).then(cached => cached || caches.match(PWA_FALLBACK_URL)))
+        .catch(() => caches.match(event.request, {ignoreSearch:true}).then(cached => {
+          if (cached) return cached;
+          // Never put the tracker inside the file manager iframe.
+          return isFilesPage ? Response.error() : caches.match(PWA_FALLBACK_URL);
+        }))
     );
     return;
   }
@@ -85,6 +92,6 @@ self.addEventListener('fetch', event => {
           return response;
         });
       })
-      .catch(() => caches.match(PWA_FALLBACK_URL))
+      .catch(() => Response.error())
   );
 });

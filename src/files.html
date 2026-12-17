@@ -138,7 +138,7 @@
   /* Amiga-inspired blue and orange surrounding warm cream cards. */
   html, html.embedded { --bg:#182c68; --panel:#31529c; --line:#718bca; --fg:#fff7e9; --dim:#d1dbf4; --acc:#ffb462; --danger:#ffb2a1; --sel:#304b8d; }
   body, .embedded body { font-family:system-ui,-apple-system,sans-serif; font-weight:400; height:100vh; height:100dvh; min-height:0; overflow:hidden; }
-  main { overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  #panel-viewport { overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
   header { flex:0 0 auto; }
   .embedded button, .embedded input[type=text], button, input[type=text], select {
     background:#31529c; color:#fff7e9; border:1px solid #829bd3; border-radius:8px; padding:8px 10px; font:inherit;
@@ -254,11 +254,19 @@
   /* ClassAct-inspired surfaces, tabs and beveled controls. */
   html, html.embedded { --bg:#999; --panel:#aaa; --line:#555; --fg:#111; --dim:#333; --acc:#173b78; --danger:#9d1717; --sel:#bbc9dc; }
   body, .embedded body { color:#111; background:#999; font-family:system-ui,-apple-system,sans-serif; }
-  header, .embedded header { padding:10px 10px 0; border:0; background:#999; }
-  #tabs { gap:3px; margin-bottom:-2px; position:relative; z-index:1; }
-  #tabs button { background:#929292; color:#222; border:1px solid #666; border-bottom:0; border-radius:0; box-shadow:none; padding:9px 4px; }
-  #tabs button[aria-selected=true] { background:#aaa; color:#111; border-color:#444; box-shadow:inset 0 2px #315f9c; padding-bottom:11px; font-weight:700; }
-  main { background:#aaa; margin:0 5px 5px; border:2px solid; border-color:#444 #fff #fff #444; }
+  /* The selected tab joins the content panel; inactive tabs keep their
+     bottom edge. The window and panel each have their own inset. */
+  header, .embedded header { margin:0 8px -2px; padding:8px 8px 0; border:0; background:transparent; position:relative; }
+  #tabs { gap:8px; margin:0; position:relative; }
+  #tabs button { background:#929292; color:#222; border:2px solid #777; border-radius:0; box-shadow:none; padding:8px 3px; }
+  #tabs button[aria-selected=true] { background:#aaa; color:#111; border-color:#eee #444 #aaa #eee; box-shadow:inset 0 2px #315f9c; font-weight:700; position:relative; z-index:2; }
+  main { position:relative; z-index:1; display:flex; background:#aaa; margin:0 8px 8px; padding:8px; border:2px solid; border-color:#eee #444 #444 #eee; overflow:hidden; }
+  #panel-viewport { flex:1 1 auto; min-width:0; min-height:0; border:2px solid; border-color:#555 #eee #eee #555; background:#aaa; }
+  #panel-viewport:has(> #panel-files:not([hidden])) { border:0; overflow:hidden; }
+  #files-scroll { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; border:2px solid; border-color:#555 #eee #eee #555; }
+  #files-scroll table { flex:0 0 auto; }
+  #files-scroll #drop { flex:0 0 auto; margin: auto 10px 10px; }
+  #panel-files #crumbs { border:0; }
   button, input[type=text], select, .embedded button, .embedded input[type=text] {
     background:#aaa; color:#111; border:2px solid; border-color:#fff #333 #333 #fff;
     border-radius:0; box-shadow:none; padding:8px 10px;
@@ -273,6 +281,27 @@
     background:#b4b4b4; color:#111; border:2px solid; border-color:#fff #444 #444 #fff; border-radius:0;
   }
   .settings-card h2, .help-card h3 { font-family:system-ui,-apple-system,sans-serif; }
+  #panel-files tr.type-folder { background:#c1ccd2; }
+  #panel-files tr.type-zip { background:#d5c8ad; }
+  #panel-files tr.type-mod { background:#c7d0be; }
+  #panel-files tr.type-wav { background:#d1c5bd; }
+  #panel-files tr.type-ini { background:#c9c3d0; }
+  #panel-files tr.type-file { background:#c8c8c8; }
+  #panel-files { height:100%; min-height:0; display:flex; flex-direction:column; }
+  #panel-files[hidden] { display:none; }
+  #files-footer { flex:0 0 auto; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:8px 10px; padding:8px 0 0; background:#aaa; border:0; }
+  #files-footer .file-actions { grid-column:1 / -1; padding:0; }
+  #files-footer #status { flex:1 1 50%; min-width:0; padding:0; border:0; font-size:12px; overflow-wrap:anywhere; }
+  #storage-usage { flex:0 1 48%; min-width:0; text-align:right; font-size:12px; color:#333; }
+  #transfers { padding:0 10px; display:grid; gap:5px; }
+  #transfers:empty { display:none; }
+  .transfer { background:#d2d2d2; padding:6px 8px; border:1px solid #777; font-size:12px; }
+  .transfer-title { display:flex; justify-content:space-between; gap:8px; overflow-wrap:anywhere; }
+  .transfer progress { display:block; width:100%; height:7px; accent-color:#315f9c; }
+  .transfer.failed { color:#9d1717; }
+  #storage-usage progress { width:100%; height:7px; display:block; accent-color:#315f9c; }
+  #file-toast { position:fixed; z-index:20; left:50%; bottom:16px; transform:translateX(-50%); max-width:calc(100% - 32px); padding:10px 14px; color:#fff; background:#173b78; border:2px solid; border-color:#fff #222 #222 #fff; box-shadow:2px 2px 5px #0006; overflow-wrap:anywhere; pointer-events:none; }
+  #file-toast.error { background:#8c2626; }
   .settings-card a, .help-card a, .help-line a, .settings-card #driveHelp a, #panel-files tr.dir td.name { color:#173b78; }
   .help-line, .command-detail { border-color:#888; }
   .help-line code, .command-detail h4 code { background:#ddd; color:#111; border-radius:0; }
@@ -280,6 +309,14 @@
   #panel-files td.ops button:focus-visible, .help-line a:focus-visible { outline-color:#173b78; }
   #audioTools { color:#111; }
   .scale-chord, .note-key { border-radius:0; }
+  #noteDialog { width:min(680px, calc(100% - 20px)); height:min(620px, 85dvh); max-height:85dvh; padding:0; color:#111; background:#aaa; border:3px solid; border-color:#fff #222 #222 #fff; }
+  #noteDialog::backdrop { background:rgba(0,0,0,.55); }
+  #noteDialog[open] { display:flex; flex-direction:column; }
+  #noteDialog h2 { margin:0; padding:8px 10px; background:#315f9c; color:#fff; font-size:16px; overflow-wrap:anywhere; }
+  #noteText { flex:1; min-height:100px; width:calc(100% - 20px); margin:10px; padding:8px; resize:none; color:#111; background:#fff; border:2px solid; border-color:#444 #fff #fff #444; font:12px/1.4 ui-monospace,monospace; }
+  #noteHint, #noteError { margin:0 10px 8px; font-size:12px; }
+  #noteError { color:#9d1717; }
+  #noteActions { display:flex; justify-content:flex-end; gap:8px; padding:0 10px 10px; }
   #deleteDialog, #moveDialog { width:min(420px, calc(100% - 24px)); max-height:80vh; padding:0; color:#111; background:#aaa; border:3px solid; border-color:#fff #222 #222 #fff; }
   #deleteDialog::backdrop, #moveDialog::backdrop { background:rgba(0,0,0,.55); }
   #deleteDialog h2, #moveDialog h2 { margin:0; padding:8px 10px; background:#315f9c; color:#fff; font-size:16px; }
@@ -291,6 +328,14 @@
 </style>
 </head>
 <body>
+<div id="file-toast" role="status" aria-live="polite" hidden></div>
+<dialog id="noteDialog" aria-labelledby="noteTitle">
+  <h2 id="noteTitle">Notepad</h2>
+  <textarea id="noteText" aria-label="INI file contents" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  <p id="noteHint">Some tracker settings take effect after restarting the app.</p>
+  <p id="noteError" role="alert" hidden></p>
+  <div id="noteActions"><button type="button" id="noteClose">Close</button><button type="button" id="noteSave">Save</button></div>
+</dialog>
 <dialog id="deleteDialog" aria-labelledby="deleteTitle">
   <h2 id="deleteTitle">Delete</h2><div class="move-body">
     <div id="deleteName"></div><div class="move-options" id="deleteOptions"></div>
@@ -313,16 +358,13 @@
   </nav>
 </header>
 <main>
+<div id="panel-viewport">
 <section id="panel-files" role="tabpanel" aria-labelledby="tab-files">
 <div class="file-controls">
-<div class="file-actions">
-  <button id="uploadBtn" aria-label="Browse and upload files">Upload</button>
-  <button id="mkdirBtn" aria-label="New folder">Folder</button>
-  <button id="refreshBtn">Refresh</button>
-</div>
 <div id="crumbs"></div>
+<div id="transfers" aria-live="polite"></div>
 </div>
-<div id="drop">Drop files or folders here to upload</div>
+<div id="files-scroll">
 <div id="audioToolsHome" hidden>
 <section id="audioTools" hidden aria-label="Sample tools">
   <div class="audio-heading"><button id="audioClose" type="button" aria-label="Back to file">&#x2039;</button><strong id="audioName"></strong></div>
@@ -364,7 +406,13 @@
   <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
   <tbody id="list"></tbody>
 </table>
-<div id="status">Loading…</div>
+<div id="drop">Drop files or folders here to upload</div>
+</div>
+<div id="files-footer"><div id="status">Loading…</div><div id="storage-usage" hidden><span id="storage-label"></span><progress id="storage-progress" max="100" value="0" aria-label="Site storage used"></progress></div><div class="file-actions">
+  <button id="uploadBtn" aria-label="Browse and upload files">Upload</button>
+  <button id="mkdirBtn" aria-label="New folder">Folder</button>
+  <button id="refreshBtn">Refresh</button>
+</div></div>
 </section>
 <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
   <div class="help-card"><h3>Touch keyboard</h3><p>Tap F1 for the low octave or F2 for the high octave.</p><div id="keyboardMap" class="keyboard-map" aria-label="Touch keyboard note map"></div><p class="hint">Dark keys are sharps. Each row pair spans an octave.</p></div>
@@ -429,9 +477,11 @@
 </div>
 </section>
 <input type="file" id="fileInput" multiple hidden>
+</div>
 </main>
 
 <script src="scales.js"></script>
+<script src="large-archives.js"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -462,6 +512,10 @@ const MODE_DIR  = 0o040755; // 16877 — directory, rwxr-xr-x
 
 let currentDir = CONFIG.MOUNT;   // absolute path, always under MOUNT
 let dbPromise = null;
+// Archive paths are virtual; currentDir remains the containing real directory.
+let archive = null;
+let archiveDir = '';
+
 
 const $ = (id) => document.getElementById(id);
 for (const root of PT2Scales.roots) { const o = document.createElement('option'); o.value = o.textContent = root; $('scaleRoot').appendChild(o); }
@@ -680,6 +734,46 @@ function setStatus(msg, isErr) {
     $('settingsStatus').classList.toggle('err', !!isErr);
   }
 }
+let fileToastTimer;
+function showFileToast(message, isError) {
+  const toast = $('file-toast');
+  toast.textContent = message;
+  toast.classList.toggle('error', !!isError);
+  toast.hidden = false;
+  clearTimeout(fileToastTimer);
+  fileToastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+}
+async function updateStorageUsage() {
+  const box = $('storage-usage');
+  if (!navigator.storage?.estimate) { box.hidden = true; return; }
+  try {
+    const {usage, quota} = await navigator.storage.estimate();
+    if (!Number.isFinite(usage) || !Number.isFinite(quota) || quota <= 0) { box.hidden = true; return; }
+    const size = n => n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GiB' : (n / 1048576).toFixed(1) + ' MiB';
+    $('storage-label').textContent = 'Site storage: ' + size(usage) + ' of about ' + size(quota);
+    $('storage-progress').value = Math.min(100, usage / quota * 100);
+    box.hidden = false;
+  } catch (_) { box.hidden = true; }
+}
+function startTransfer(label) {
+  const row = document.createElement('div'); row.className = 'transfer';
+  const title = document.createElement('div'); title.className = 'transfer-title';
+  const name = document.createElement('span'), amount = document.createElement('span');
+  const bar = document.createElement('progress'); bar.max = 100;
+  name.textContent = label; bar.setAttribute('aria-label', label); title.append(name, amount); row.append(title, bar); $('transfers').appendChild(row);
+  let timer;
+  return {
+    update(loaded, total, phase) {
+      name.textContent = phase || label;
+      if (Number.isFinite(total) && total > 0) {
+        const percent = Math.max(0, Math.min(100, Math.floor(loaded / total * 100)));
+        bar.value = percent; amount.textContent = percent + '%';
+      } else { bar.removeAttribute('value'); amount.textContent = ''; }
+    },
+    finish(message) { name.textContent = message || label + ' complete'; amount.textContent = ''; bar.hidden = true; timer = setTimeout(() => row.remove(), 5000); },
+    fail(message) { clearTimeout(timer); name.textContent = message; amount.textContent = ''; bar.hidden = true; row.classList.add('failed'); timer = setTimeout(() => row.remove(), 12000); }
+  };
+}
 function esc(s) {
   return s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -825,35 +919,167 @@ function deleteKey(key) {
   return withStore('readwrite', (store) => store.delete(key));
 }
 
+/* ZIP central-directory reader. Archives remain read-only; entries are extracted
+   only when requested. Compressed bytes are expanded by the browser. */
+function readZipDirectory(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u16 = p => view.getUint16(p, true), u32 = p => view.getUint32(p, true);
+  let end = -1;
+  for (let p = bytes.length - 22, min = Math.max(0, bytes.length - 65557); p >= min; p--) {
+    if (u32(p) === 0x06054b50 && p + 22 + u16(p + 20) === bytes.length) { end = p; break; }
+  }
+  if (end < 0) throw new Error('ZIP directory not found');
+  if (u16(end + 4) || u16(end + 6)) throw new Error('Multi-part ZIP archives are not supported');
+  const count = u16(end + 10), offset = u32(end + 16);
+  if (count === 0xffff || offset === 0xffffffff) throw new Error('ZIP64 archives are not supported');
+  let pos = offset;
+  const result = [], utf8 = new TextDecoder('utf-8'), legacy = new TextDecoder('windows-1252');
+  for (let i = 0; i < count; i++) {
+    if (pos + 46 > end || u32(pos) !== 0x02014b50) throw new Error('Invalid ZIP directory');
+    const flags = u16(pos + 8), method = u16(pos + 10), compressed = u32(pos + 20), size = u32(pos + 24);
+    const nameLen = u16(pos + 28), extraLen = u16(pos + 30), commentLen = u16(pos + 32), local = u32(pos + 42);
+    const next = pos + 46 + nameLen + extraLen + commentLen;
+    if (next > end || [compressed, size, local].includes(0xffffffff)) throw new Error('ZIP64 or invalid ZIP entry');
+    const name = (flags & 0x800 ? utf8 : legacy).decode(bytes.subarray(pos + 46, pos + 46 + nameLen)).replace(/\\/g, '/');
+    const parts = name.split('/');
+    if (name && !name.startsWith('/') && !parts.some((part, n) => part === '.' || part === '..' || (!part && n !== parts.length - 1)))
+      result.push({name, flags, method, compressed, size, local, isDir:name.endsWith('/')});
+    pos = next;
+  }
+  return result;
+}
+async function readZipBlobDirectory(blob) {
+  const tailStart = Math.max(0, blob.size - 65557);
+  const tail = new Uint8Array(await blob.slice(tailStart).arrayBuffer());
+  const view = new DataView(tail.buffer); let end=-1;
+  for (let p=tail.length-22;p>=0;p--) if (view.getUint32(p,true) === 0x06054b50 && p+22+view.getUint16(p+20,true) === tail.length) { end=p; break; }
+  if (end < 0) throw new Error('ZIP directory not found');
+  const offset=view.getUint32(end+16,true), length=tailStart+end-offset;
+  if (offset === 0xffffffff || length < 0 || length > 32*1024*1024) throw new Error('ZIP directory is too large or uses ZIP64');
+  const data=new Uint8Array(await new Blob([blob.slice(offset,tailStart+end),tail.subarray(end)]).arrayBuffer());
+  new DataView(data.buffer).setUint32(length+16,0,true);
+  return readZipDirectory(data);
+}
+async function openArchive(item) {
+  try {
+    setStatus('Opening archive…');
+    const value = item.largeArchive ? await largeArchives.blob(item.largeArchive) : (await readStoredEntry(item.key))?.contents;
+    if (!value) throw new Error('Archive is not available locally');
+    const bytes = value;
+    archive = { key:item.key, bytes, entries:bytes instanceof Blob ? await readZipBlobDirectory(bytes) : readZipDirectory(bytes) };
+    archiveDir = '';
+    await refresh();
+  } catch (e) { setStatus('Cannot open ZIP: ' + (e.message || e), true); }
+}
+function archiveItems() {
+  const seen = new Map(), prefix = archiveDir ? archiveDir + '/' : '';
+  for (const entry of archive.entries) {
+    if (!entry.name.startsWith(prefix)) continue;
+    const rest = entry.name.slice(prefix.length);
+    if (!rest) continue;
+    const slash = rest.indexOf('/'), name = slash < 0 ? rest : rest.slice(0, slash);
+    const isDir = slash >= 0 || entry.isDir;
+    if (!seen.has(name) || isDir) seen.set(name, {name, isDir, key:prefix + name, size:isDir ? null : entry.size, zipEntry:isDir ? null : entry});
+  }
+  return [...seen.values()];
+}
+async function readArchiveFile(entry, bytes, onProgress) {
+    if (entry.flags & 1) throw new Error('Encrypted ZIP files are not supported');
+    const isBlob = bytes instanceof Blob, p = entry.local, total = isBlob ? bytes.size : bytes.length;
+    const header = isBlob ? new Uint8Array(await bytes.slice(p,p+30).arrayBuffer()) : bytes.subarray(p,p+30);
+    const view = new DataView(header.buffer,header.byteOffset,header.byteLength);
+    if (header.length < 30 || view.getUint32(0, true) !== 0x04034b50) throw new Error('Invalid file header');
+    const start = p + 30 + view.getUint16(26, true) + view.getUint16(28, true);
+    if (start + entry.compressed > total) throw new Error('Truncated ZIP file');
+    let contents;
+    if (entry.method === 0) { contents = isBlob ? new Uint8Array(await bytes.slice(start, start + entry.compressed).arrayBuffer()) : bytes.slice(start, start + entry.compressed); if (onProgress) onProgress(contents.length, entry.size); }
+    else if (entry.method === 8) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot decompress ZIP files');
+      const stream = (isBlob ? bytes.slice(start,start + entry.compressed) : new Blob([bytes.subarray(start, start + entry.compressed)])).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      if (onProgress) {
+        const reader = stream.getReader(), chunks = []; let length = 0;
+        while (true) { const part = await reader.read(); if (part.done) break; chunks.push(part.value); length += part.value.length; onProgress(length, entry.size); }
+        contents = new Uint8Array(length); let offset = 0;
+        for (const chunk of chunks) { contents.set(chunk, offset); offset += chunk.length; }
+      } else contents = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else throw new Error('Unsupported ZIP compression method ' + entry.method);
+    if (contents.length !== entry.size) throw new Error('Extracted size does not match ZIP directory');
+    return contents;
+}
+async function extractArchiveFile(item) {
+  const transfer = startTransfer('Extracting ' + item.name);
+  try {
+    const destinationDir = currentDir, currentArchive = archive;
+    setStatus('Extracting ' + item.name + '…');
+    const contents = await readArchiveFile(item.zipEntry, currentArchive.bytes, (loaded, total) => transfer.update(loaded, total));
+    transfer.update(0, 0, 'Saving ' + item.name + '…');
+    // Never overwrite an existing file, including a file that is being saved.
+    const all = await getAllEntries(), keys = new Set(all.map(e => e.key));
+    for (const key of getTrackerSaveStatus()?.pendingPaths || []) keys.add(key);
+    const dot = item.name.lastIndexOf('.'), stem = dot > 0 ? item.name.slice(0, dot) : item.name, ext = dot > 0 ? item.name.slice(dot) : '';
+    let name = item.name, n = 2;
+    while (keys.has(joinPath(destinationDir, name))) name = stem + ' (' + n++ + ')' + ext;
+    await withStore('readwrite', store => store.add({timestamp:new Date(), mode:MODE_FILE, contents}, joinPath(destinationDir, name)));
+    const message = 'Extracted to ' + joinPath(destinationDir, name);
+    await refresh(); transfer.finish(message); showFileToast(message);
+  } catch (e) { const message = 'Extraction failed: ' + (e.message || e); transfer.fail(message); setStatus(message, true); showFileToast(message, true); }
+}
+function leaveArchiveLevel() {
+  stopInlineAudio();
+  if (archiveDir) archiveDir = archiveDir.includes('/') ? archiveDir.slice(0, archiveDir.lastIndexOf('/')) : '';
+  else archive = null;
+  refresh();
+}
+
 /* --- Tree model built from flat store keys --- */
 async function listCurrentDir() {
-  const entries = await getAllEntries();
   const prefix = currentDir === '/' ? '/' : currentDir + '/';
-  const seen = new Map(); // name -> {isDir, size, timestamp, key}
-  for (const { key, value } of entries) {
-    if (typeof key !== 'string' || !key.startsWith(CONFIG.MOUNT)) continue;
-    // Relative to the current directory.
-    if (!key.startsWith(prefix) || key === currentDir) continue;
-    const rest = key.slice(prefix.length);
-    if (!rest) continue;
-    const slash = rest.indexOf('/');
-    const name = slash === -1 ? rest : rest.slice(0, slash);
-    const isDirEntry = slash !== -1 || (value && (value.mode & S_IFMT) === S_IFDIR);
-    const existing = seen.get(name);
-    if (existing) {
-      // A directory entry plus files under it: keep it a directory.
-      if (isDirEntry) existing.isDir = true;
-      continue;
-    }
-    seen.set(name, {
-      name,
-      isDir: isDirEntry,
-      key: isDirEntry && slash !== -1 ? joinPath(currentDir, name) : key,
-      size: (!isDirEntry && value && value.contents) ? value.contents.byteLength : null,
-      timestamp: value ? value.timestamp : null,
-      audio: !isDirEntry && /\.wav$/i.test(name) && value && value.contents ? wavInfo(value.contents) : null,
-      audioBytes: !isDirEntry && /\.wav$/i.test(name) && value ? value.contents : null,
-    });
+  const seen = new Map();
+  const db = await openDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction([CONFIG.STORE_NAME], 'readonly');
+    const store = tx.objectStore(CONFIG.STORE_NAME);
+    const req = store.openKeyCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return;
+      const key = cursor.key, rest = typeof key === 'string' ? key.slice(prefix.length) : '';
+      if (!rest) { cursor.continue(); return; }
+      const slash = rest.indexOf('/');
+      const name = slash === -1 ? rest : rest.slice(0, slash);
+      if (slash !== -1) {
+        const existing = seen.get(name);
+        if (existing) existing.isDir = true;
+        else seen.set(name, {name, isDir:true, key:joinPath(currentDir, name), size:null, timestamp:null});
+        cursor.continue(); return;
+      }
+      const get = store.get(key);
+      get.onsuccess = () => {
+        const value = get.result;
+        const isDir = !!value && (value.mode & S_IFMT) === S_IFDIR;
+        const existing = seen.get(name);
+        if (existing) { if (isDir) existing.isDir = true; }
+        else seen.set(name, {
+          name, isDir, key,
+          size:!isDir && value?.contents ? value.contents.byteLength : null,
+          timestamp:value?.timestamp || null,
+          audio:!isDir && /\.wav$/i.test(name) && value?.contents ? wavInfo(value.contents) : null,
+          audioBytes:!isDir && /\.wav$/i.test(name) ? value?.contents : null,
+        });
+        cursor.continue();
+      };
+    };
+    tx.oncomplete = resolve;
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error('Could not read browser storage'));
+  });
+  for (const entry of await largeArchives.list()) {
+    if (!entry.path.startsWith(prefix)) continue;
+    const rest=entry.path.slice(prefix.length), slash=rest.indexOf('/');
+    const name=slash < 0 ? rest : rest.slice(0,slash);
+    if (!name) continue;
+    if (slash >= 0) { if (!seen.has(name)) seen.set(name,{name,isDir:true,key:joinPath(currentDir,name)}); }
+    else if (!seen.has(name)) seen.set(name,{name,isDir:false,key:entry.path,size:entry.size,timestamp:entry.timestamp,largeArchive:entry});
+    else throw new Error('Two local files have the same name: ' + name);
   }
   return [...seen.values()].sort((a, b) =>
     (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1));
@@ -861,20 +1087,23 @@ async function listCurrentDir() {
 
 async function refresh() {
   setStatus('Loading…');
+  updateStorageUsage();
   try {
-    let items = await listCurrentDir();
-    if (window.driveSync && driveSync.connected()) {
+    $('uploadBtn').disabled = $('mkdirBtn').disabled = !!archive;
+    $('drop').hidden = !!archive;
+    let items = archive ? archiveItems() : await listCurrentDir();
+    if (!archive && window.driveSync && driveSync.connected()) {
       try { items = await driveSync.mergeItems(items, currentDir); }
       catch (e) { setStatus('Drive: ' + e.message, true); renderCrumbs(); renderList(items); return; }
     }
     const localSaveStatus = getTrackerSaveStatus();
-    for (const path of new Set([...(localSaveStatus?.pendingPaths || []), ...(localSaveStatus?.failed || [])])) {
+    for (const path of archive ? [] : new Set([...(localSaveStatus?.pendingPaths || []), ...(localSaveStatus?.failed || [])])) {
       if (parentPath(path) === currentDir && !items.some(item => item.key === path))
         items.push({name:baseName(path), key:path, isDir:false, unsavedOnly:true, size:null, timestamp:null});
     }
     renderCrumbs();
     renderList(items);
-    setStatus(`${items.length} item(s) in ${currentDir}.`);
+    setStatus(`${items.length} item(s) in ${currentDir}${archive ? '/' + baseName(archive.key) + '!' + (archiveDir ? '/' + archiveDir : '') : ''}${archive ? ' · read-only' : ''}.`);
   } catch (e) {
     setStatus('Error: ' + (e && e.message ? e.message : e), true);
   }
@@ -888,9 +1117,14 @@ function renderCrumbs() {
     path = joinPath(path, part);
     html += ` <span class="sep">/</span> <a data-path="${esc(path)}">${esc(part)}</a>`;
   }
+  if (archive) {
+    html += ` <span class="sep">/</span> <a data-archive="">${esc(baseName(archive.key))}!</a>`;
+    let sub = '';
+    for (const part of archiveDir.split('/').filter(Boolean)) { sub = sub ? sub + '/' + part : part; html += ` <span class="sep">/</span> <a data-archive="${esc(sub)}">${esc(part)}</a>`; }
+  }
   $('crumbs').innerHTML = html;
   $('crumbs').querySelectorAll('a').forEach((a) => {
-    a.onclick = () => { currentDir = a.dataset.path; refresh(); };
+    a.onclick = () => { if ('archive' in a.dataset) archiveDir = a.dataset.archive; else { archive = null; currentDir = a.dataset.path; } refresh(); };
   });
 }
 
@@ -909,7 +1143,7 @@ function updateFileSaveStatuses() {
     badge.classList.toggle('failed', failed);
     badge.textContent = failed ? (pending ? 'Save failed · retrying' : 'Save not verified') : pending ? 'Saving…' : '';
   });
-  if (!status || saveListUpdatePending || document.hidden) return;
+  if (archive || !status || saveListUpdatePending || document.hidden) return;
   const activePaths = new Set([...(status.pendingPaths || []), ...(status.failed || [])].filter(path => parentPath(path) === currentDir));
   const rows = [...document.querySelectorAll('#list tr[data-key]')];
   const needsRefresh = [...activePaths].some(path => !rows.some(row => row.dataset.key === path)) ||
@@ -926,40 +1160,41 @@ const fileTypeIcons = {
   mod: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path fill="#315f9c" d="M12 9h2v8h-2zm-3 6h4v3H9zM14 9l3-1v2l-3 1z"/>',
   wav: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path fill="none" stroke="#315f9c" stroke-width="1.5" d="M6 15h2l1-4 2 8 2-9 2 7 1-2h2"/>',
   ini: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path stroke="#315f9c" stroke-width="1.5" d="M7 11h10M7 15h10M7 19h10"/><path stroke="#111" stroke-width="2" d="M10 9v4m4 0v4m-5 0v4"/>',
+  zip: '<path fill="#f5f5f5" stroke="#111" d="M4 2h11l5 5v15H4z"/><path fill="#b58238" d="M10 3h3v3h-3zm2 3h3v3h-3zm-2 3h3v3h-3zm2 3h3v3h-3zm-2 3h3v4h-3z"/>',
   file: '<path fill="#f5f5f5" stroke="#111" stroke-width="1" d="M4 2h11l5 5v15H4z"/><path fill="#315f9c" d="M14 3v5h5z"/><path stroke="#777" stroke-width="1" d="M7 12h10M7 15h10M7 18h7"/>'
 };
 function fileType(item) {
   const name = item.name.toLowerCase();
-  return item.isDir ? 'folder' : /(?:\.mod$|^mod\.)/.test(name) ? 'mod' : /\.wav$/.test(name) ? 'wav' : /\.ini$/.test(name) ? 'ini' : 'file';
+  return item.isDir ? 'folder' : /\.zip$/.test(name) ? 'zip' : /(?:\.mod$|^mod\.)/.test(name) ? 'mod' : /\.wav$/.test(name) ? 'wav' : /\.ini$/.test(name) ? 'ini' : 'file';
 }
 function fileTypeIcon(item) {
   const type = fileType(item);
-  return '<svg class="file-type-icon" viewBox="0 0 24 24" role="img" aria-label="' + ({folder:'Folder',mod:'MOD module',wav:'WAV audio',ini:'Configuration file',file:'File'})[type] + '">' + fileTypeIcons[type] + '</svg>';
+  return '<svg class="file-type-icon" viewBox="0 0 24 24" role="img" aria-label="' + ({folder:'Folder',zip:'ZIP archive',mod:'MOD module',wav:'WAV audio',ini:'Configuration file',file:'File'})[type] + '">' + fileTypeIcons[type] + '</svg>';
 }
 
 function renderList(items) {
-  const typeOrder = { folder:0, mod:1, wav:2, ini:3, file:4 };
+  const typeOrder = { folder:0, zip:1, mod:2, wav:3, ini:4, file:5 };
   items.sort((a, b) => typeOrder[fileType(a)] - typeOrder[fileType(b)] || a.name.localeCompare(b.name, undefined, { sensitivity:'base', numeric:true }));
   const tbody = $('list');
   $('audioToolsHome').appendChild($('audioTools'));
   tbody.innerHTML = '';
   // ".." row, unless already at the mount root.
-  if (currentDir !== CONFIG.MOUNT) {
+  if (archive || currentDir !== CONFIG.MOUNT) {
     const tr = document.createElement('tr');
     tr.className = 'dir';
     tr.innerHTML = `<td class="name"><span class="file-heading">${fileTypeIcon({name:"..",isDir:true})}<span class="file-label">../</span></span></td><td></td><td></td><td></td>`;
-    tr.onclick = () => { currentDir = parentPath(currentDir); refresh(); };
+    tr.onclick = () => { if (archive) leaveArchiveLevel(); else { currentDir = parentPath(currentDir); refresh(); } };
     tbody.appendChild(tr);
   }
   for (const item of items) {
     const tr = document.createElement('tr');
-    tr.className = item.isDir ? 'dir' : 'file';
+    tr.className = (item.isDir ? 'dir' : 'file') + ' type-' + fileType(item);
     tr.dataset.key = item.key;
     if (item.unsavedOnly) tr.dataset.unsavedOnly = 'true';
     tr.innerHTML =
       `<td class="name"><span class="file-heading">${fileTypeIcon(item)}<span class="file-label">${esc(item.name)}${item.isDir ? '/' : ''}</span></span><span class="file-save-status" hidden></span>${item.audio ? '<span class="audio-rate">' + item.audio.rate.toLocaleString() + ' Hz · ' + (item.audio.bits ? item.audio.bits + '-bit · ' : '') + (item.audio.channels === 1 ? 'mono' : item.audio.channels === 2 ? 'stereo' : item.audio.channels + ' channels') + (item.audio.bytesPerSecond ? ' · ' + Math.round(item.audio.bytesPerSecond * 8 / 1000) + ' kbps' : '') + '</span>' : ''}</td>` +
       `<td class="size">${item.isDir ? '—' : fmtSize(item.size)}</td>` +
-      `<td class="date${window.driveSync && driveSync.connected() && !item.isDir ? ' sync-meta' : ''}">${window.driveSync && driveSync.connected() && !item.isDir ? '<span class="drive-dates">Local: ' + timeMarkup(item.timestamp) + '<br>Drive: ' + timeMarkup(item.drive && item.drive.modifiedTime) + '</span><span class="drive-status ' + esc(item.driveClass || 'unknown') + '">' + esc(item.driveLabel || 'Not in Drive') + '</span>' : timeMarkup(item.timestamp)}</td>` +
+      `<td class="date${!archive && window.driveSync && driveSync.connected() && !item.isDir ? ' sync-meta' : ''}">${!archive && window.driveSync && driveSync.connected() && !item.isDir ? '<span class="drive-dates">Local: ' + timeMarkup(item.timestamp) + '<br>Drive: ' + timeMarkup(item.drive && item.drive.modifiedTime) + '</span><span class="drive-status ' + esc(item.driveClass || 'unknown') + '">' + esc(item.driveLabel || 'Not in Drive') + '</span>' : timeMarkup(item.timestamp)}</td>` +
       `<td class="ops"></td>`;
     const ops = tr.querySelector('.ops');
     const renameBtn = document.createElement('button');
@@ -972,8 +1207,28 @@ function renderList(items) {
     setActionIcon(delBtn, 'delete', 'Delete ' + item.name);
     delBtn.className = 'danger';
     delBtn.onclick = (e) => { e.stopPropagation(); deleteItem(item); };
-    if (!item.driveOnly && !item.unsavedOnly) ops.append(renameBtn, moveBtn);
-    if (!item.unsavedOnly && (!item.driveOnly || (item.drive && !item.driveConflict))) ops.append(delBtn);
+    if (archive && !item.isDir) {
+      if (/\.(wav|mp3|ogg|m4a|aac|flac)$/i.test(item.name)) {
+        const preview = document.createElement('button');
+        setActionIcon(preview, 'play', 'Preview ' + item.name);
+        preview.onclick = e => { e.stopPropagation(); playArchiveAudio(item, preview); };
+        ops.append(preview);
+      }
+      const extract = document.createElement('button');
+      extract.textContent = 'Extract';
+      extract.setAttribute('aria-label', 'Extract ' + item.name + ' to ' + currentDir);
+      extract.style.gridColumn = 'span 2';
+      extract.onclick = e => { e.stopPropagation(); extractArchiveFile(item); };
+      ops.append(extract);
+    }
+    if (!archive && fileType(item) === 'ini' && !item.driveOnly && !item.unsavedOnly) {
+      const edit = document.createElement('button');
+      setActionIcon(edit, 'edit', 'Edit ' + item.name + ' in Notepad');
+      edit.onclick = e => { e.stopPropagation(); openNotepad(item); };
+      ops.append(edit);
+    }
+    if (!archive && !item.driveOnly && !item.unsavedOnly) ops.append(renameBtn, moveBtn);
+    if (!archive && !item.unsavedOnly && (!item.driveOnly || (item.drive && !item.driveConflict))) ops.append(delBtn);
     if (item.audio && !item.driveOnly) {
       const playBtn = document.createElement('button');
       setActionIcon(playBtn, 'play', 'Play ' + item.name);
@@ -984,7 +1239,7 @@ function renderList(items) {
       audioBtn.onclick = (e) => { e.stopPropagation(); openAudioTools(item); };
       ops.append(audioBtn);
     }
-    if (window.driveSync && driveSync.connected() && !item.isDir) {
+    if (!archive && window.driveSync && driveSync.connected() && !item.isDir) {
       const up = document.createElement('button');
       setActionIcon(up, 'upload', (item.drive ? 'Update in Drive: ' : 'Upload to Drive: ') + item.name);
       up.disabled = !!item.driveOnly || !!item.driveConflict || !!item.unsavedOnly;
@@ -996,9 +1251,12 @@ function renderList(items) {
       ops.append(up, down);
     }
     if (item.isDir) {
-      tr.onclick = (event) => { if (event.target.closest('.file-time')) return; currentDir = item.key; refresh(); };
+      tr.onclick = (event) => { if (event.target.closest('.file-time')) return; if (archive) archiveDir = item.key; else currentDir = item.key; refresh(); };
     } else {
-      if (!item.driveOnly && !item.unsavedOnly) {
+      if (archive) { tr.title = 'Use the extract button to copy this file out of the ZIP'; }
+      else if (fileType(item) === 'ini' && !item.driveOnly && !item.unsavedOnly) { tr.onclick = () => openNotepad(item); tr.title = 'Open in Notepad'; }
+      else if (fileType(item) === 'zip' && !item.driveOnly && !item.unsavedOnly) { tr.onclick = () => openArchive(item); tr.title = 'Browse ZIP archive'; }
+      else if (!item.driveOnly && !item.unsavedOnly) {
         tr.onclick = (event) => { if (!event.target.closest('.file-time')) downloadFile(item.key); };
         tr.title = 'Click to download local file';
       }
@@ -1016,6 +1274,8 @@ function renderList(items) {
 
 /* --- Operations --- */
 const actionIcons = {
+  edit:'<path d="M4 4h10M4 8h7M4 12h5M4 16h4M13 18l6-6 2 2-6 6-3 1z"/>',
+  extract:'<path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/>',
   move:'<path d="M3 6h7l2 2h9v11H3zM8 14h8m-3-3 3 3-3 3"/>',
   rename:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
   delete:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -1030,20 +1290,102 @@ function setActionIcon(button, icon, label) {
   button.setAttribute('aria-label', label);
   button.title = label;
 }
+/* Notepad edits local INI files. Compare with the original before saving so
+   another writer cannot silently be overwritten by an old editor buffer. */
+let notepadFile = null;
+async function readStoredEntry(key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([CONFIG.STORE_NAME], 'readonly');
+    const req = tx.objectStore(CONFIG.STORE_NAME).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Could not read the file'));
+    tx.onabort = () => reject(tx.error || new Error('Could not read the file'));
+  });
+}
+function sameFileBytes(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+async function openNotepad(item) {
+  try {
+    const entry = await readStoredEntry(item.key);
+    if (!entry || !entry.contents) throw new Error('Local file is no longer available');
+    const bytes = new Uint8Array(entry.contents);
+    const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+    const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+    notepadFile = {key:item.key, name:item.name, bytes:bytes.slice(), bom, crlf:/\r\n/.test(text) && !/(?<!\r)\n/.test(text)};
+    $('noteTitle').textContent = 'Notepad — ' + item.name;
+    $('noteText').value = text;
+    notepadFile.originalText = $('noteText').value;
+    $('noteError').hidden = true;
+    $('noteDialog').showModal();
+  } catch (e) { showFileToast('Cannot open Notepad: ' + (e.message || e), true); }
+}
+function closeNotepad() {
+  if (!notepadFile) return;
+  if ($('noteText').value !== notepadFile.originalText && !confirm('Discard unsaved changes to ' + notepadFile.name + '?')) return;
+  $('noteDialog').close(); notepadFile = null;
+}
+$('noteClose').onclick = closeNotepad;
+$('noteDialog').addEventListener('cancel', e => { e.preventDefault(); closeNotepad(); });
+$('noteSave').onclick = async () => {
+  const file = notepadFile;
+  if (!file) return;
+  const button = $('noteSave');
+  button.disabled = true; $('noteClose').disabled = true; $('noteError').hidden = true;
+  try {
+    const status = getTrackerSaveStatus();
+    if (status && [...(status.pendingPaths || []), ...(status.failed || [])].includes(file.key)) throw new Error('Wait until the tracker finishes saving this file.');
+    const old = await readStoredEntry(file.key);
+    if (!old || !sameFileBytes(old.contents, file.bytes)) throw new Error('The file changed since it was opened. Close Notepad and reopen it to see the latest version.');
+    const text = file.crlf ? $('noteText').value.replace(/\n/g, '\r\n') : $('noteText').value;
+    const bytes = new TextEncoder().encode((file.bom ? '\ufeff' : '') + text);
+    const timestamp = new Date();
+    if (window.parent !== window) {
+      const tracker = window.parent.Module;
+      if (!tracker?.writeStoredFile) throw new Error('Tracker storage is not ready yet');
+      await tracker.writeStoredFile(file.key, bytes, timestamp);
+    } else await putEntry(file.key, {timestamp, mode:MODE_FILE, contents:bytes});
+    const saved = await readStoredEntry(file.key);
+    if (!saved || !sameFileBytes(saved.contents, bytes)) throw new Error('Could not verify the saved file.');
+    file.bytes = bytes; file.originalText = $('noteText').value;
+    $('noteDialog').close(); notepadFile = null;
+    await refresh(); showFileToast('Saved ' + file.key);
+  } catch (e) { $('noteError').textContent = 'Save failed: ' + (e.message || e); $('noteError').hidden = false; }
+  finally { button.disabled = false; $('noteClose').disabled = false; }
+};
 let audioItem = null;
 let audioURL = null;
 let inlinePreview = null, inlinePreviewURL = null, inlinePreviewButton = null;
+let archivePreviewSerial = 0;
 function stopInlineAudio() {
+  archivePreviewSerial++;
   if (inlinePreview) inlinePreview.pause();
   if (inlinePreviewURL) URL.revokeObjectURL(inlinePreviewURL);
   if (inlinePreviewButton) setActionIcon(inlinePreviewButton, 'play', inlinePreviewButton.dataset.playLabel);
   inlinePreview = inlinePreviewURL = inlinePreviewButton = null;
 }
+async function playArchiveAudio(item, button) {
+  if (inlinePreviewButton === button) { stopInlineAudio(); return; }
+  stopInlineAudio();
+  const serial = archivePreviewSerial, source = archive;
+  button.disabled = true;
+  try {
+    setStatus('Preparing preview of ' + item.name + '…');
+    const bytes = await readArchiveFile(item.zipEntry, source.bytes);
+    if (serial !== archivePreviewSerial || source !== archive) return;
+    playInlineAudio({name:item.name, audioBytes:bytes}, button);
+    setStatus('Playing ' + item.name + '.');
+  } catch (e) { if (serial === archivePreviewSerial) { const message = 'Preview failed: ' + (e.message || e); setStatus(message, true); showFileToast(message, true); } }
+  finally { button.disabled = false; }
+}
 function playInlineAudio(item, button) {
   if (inlinePreviewButton === button) { stopInlineAudio(); return; }
   stopInlineAudio();
   $('audioPreview').pause();
-  inlinePreviewURL = URL.createObjectURL(new Blob([item.audioBytes], {type:'audio/wav'}));
+  inlinePreviewURL = URL.createObjectURL(new Blob([item.audioBytes], {type: /\.wav$/i.test(item.name) ? 'audio/wav' : ''}));
   const player = new Audio(inlinePreviewURL);
   inlinePreview = player;
   inlinePreviewButton = button;
@@ -1172,42 +1514,54 @@ async function ensureDirEntry(dirPath) {
   }
 }
 
+function readLocalFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onprogress = event => onProgress(event.loaded, event.lengthComputable ? event.total : file.size);
+    reader.onload = () => resolve(new Uint8Array(reader.result));
+    reader.onerror = () => reject(reader.error || new Error('Could not read the file'));
+    reader.onabort = () => reject(new Error('File read cancelled'));
+    reader.readAsArrayBuffer(file);
+  });
+}
 async function uploadFiles(fileList) {
-  // fileList: [{path (relative, '/'-separated), file: File|Blob}]
-  let n = 0;
-  for (const { path, file } of fileList) {
-    const buf = new Uint8Array(await file.arrayBuffer());
-    const dir = parentPath(joinPath(currentDir, path));
-    await ensureDirEntry(dir);
-    await putEntry(joinPath(currentDir, path), {
-      timestamp: new Date(file.lastModified || Date.now()),
-      mode: MODE_FILE,
-      contents: buf,
-    });
-    n++;
+  const transfer = startTransfer('Uploading from device');
+  const total = fileList.reduce((sum, entry) => sum + (entry.file.size || 0), 0);
+  const destination = currentDir;
+  let completed = 0, n = 0;
+  try {
+    for (const { path, file } of fileList) {
+      const buf = await readLocalFile(file, loaded => transfer.update(completed + loaded, total, 'Reading ' + path));
+      transfer.update(0, 0, 'Saving ' + path + '…');
+      const dir = parentPath(joinPath(destination, path));
+      await ensureDirEntry(dir);
+      await putEntry(joinPath(destination, path), {timestamp:new Date(file.lastModified || Date.now()), mode:MODE_FILE, contents:buf});
+      completed += file.size || 0; n++;
+    }
+    await refresh();
+    const message = 'Uploaded ' + n + ' file(s).'; transfer.finish(message); setStatus(message);
+  } catch (error) {
+    const message = 'Upload failed after ' + n + ' file(s): ' + (error.message || error);
+    transfer.fail(message); setStatus(message, true);
   }
-  setStatus(`Uploaded ${n} file(s).`);
-  await refresh();
 }
 
 async function downloadFile(key) {
+  const transfer = startTransfer('Preparing ' + baseName(key) + ' for download');
   try {
-    const entries = await getAllEntries();
-    const found = entries.find((e) => e.key === key);
-    if (!found || !found.value || !found.value.contents) {
-      setStatus('Cannot download: no file data for ' + key, true);
-      return;
-    }
-    const blob = new Blob([found.value.contents], { type: 'application/octet-stream' });
+    const large = await largeArchives.get(key);
+    const entry = large ? null : await readStoredEntry(key);
+    if (!large && (!entry || !entry.contents)) throw new Error('File data is unavailable');
+    const blob = large ? await largeArchives.blob(large) : new Blob([entry.contents], { type: 'application/octet-stream' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = baseName(key);
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    setStatus('Downloading ' + baseName(key) + ' (' + fmtSize(found.value.contents.byteLength) + ').');
-  } catch (e) {
-    setStatus('Download failed: ' + (e && e.message ? e.message : e), true);
+    a.href = URL.createObjectURL(blob); a.download = baseName(key);
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+    const message = 'Download sent to browser: ' + baseName(key);
+    transfer.finish(message); setStatus(message);
+  } catch (error) {
+    const message = 'Download failed: ' + (error.message || error);
+    transfer.fail(message); setStatus(message, true);
   }
 }
 
@@ -1238,7 +1592,12 @@ $('moveConfirm').onclick = async () => {
   const destination = joinPath(choice.value, item.name), button = $('moveConfirm');
   button.disabled = true; $('moveError').hidden = true;
   try {
-    if (window.parent !== window) {
+    if (item.largeArchive) {
+      if (await readStoredEntry(destination)) throw new Error('An item with that name already exists');
+      await largeArchives.move(item.key, destination);
+    } else if (item.isDir && (await largeArchives.list()).some(entry => entry.path.startsWith(item.key + '/'))) {
+      throw new Error('Move the large archives out of this folder first');
+    } else if (window.parent !== window) {
       const tracker = window.parent.Module;
       if (!tracker?.moveStoredPath) throw new Error('Tracker storage is not ready yet');
       await tracker.moveStoredPath(item.key, destination);
@@ -1286,12 +1645,18 @@ $('deleteConfirm').onclick = async () => {
   let cloudDeleted = false;
   button.disabled = true; $('deleteError').hidden = true;
   try {
+    if ((choice === 'local' || choice === 'both') && item.isDir && (await largeArchives.list()).some(entry => entry.path.startsWith(item.key + '/')))
+      throw new Error('Delete or move the large archives in this folder first');
     if (choice === 'cloud' || choice === 'both') {
       if (!window.driveSync?.connected()) throw new Error('Connect Google Drive first');
       await driveSync.trash(item); cloudDeleted = true;
     }
     if (choice === 'local' || choice === 'both') {
-      if (window.parent !== window) {
+      if (item.largeArchive) {
+        await largeArchives.remove(item.key);
+      } else if (item.isDir && (await largeArchives.list()).some(entry => entry.path.startsWith(item.key + '/'))) {
+        throw new Error('Delete or move the large archives in this folder first');
+      } else if (window.parent !== window) {
         const tracker = window.parent.Module;
         if (!tracker?.deleteStoredPath) throw new Error('Tracker storage is not ready yet');
         await tracker.deleteStoredPath(item.key);
@@ -1319,8 +1684,14 @@ async function renameItem(item) {
   const next = prompt('Rename "' + item.name + '" to:', item.name);
   if (!next || next === item.name || next.includes('/')) return;
   try {
-    const entries = await getAllEntries();
     const newKey = joinPath(parentPath(item.key), next);
+    if (item.largeArchive) {
+      if (!/\.zip$/i.test(next)) throw new Error('Large archives must keep the .zip extension');
+      if (await readStoredEntry(newKey)) throw new Error('An item with that name already exists');
+      await largeArchives.move(item.key, newKey); await refresh(); setStatus('Renamed to "' + next + '".'); return;
+    }
+    if (item.isDir && (await largeArchives.list()).some(entry => entry.path.startsWith(item.key + '/'))) throw new Error('Move the large archives out of this folder first');
+    const entries = await getAllEntries();
     const prefix = item.key + '/';
     const affected = entries.filter((e) => e.key === item.key || e.key.startsWith(prefix));
     // Directories: move the whole subtree, deepest paths first is unnecessary
