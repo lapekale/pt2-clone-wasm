@@ -7,7 +7,7 @@
 //
 // No install button or prompt is wired in the UI: the browser (or iOS
 // "Add to Home Screen") offers installation from the manifest on its own.
-const PWA_CACHE_NAME = 'pt2-clone-v75';
+const PWA_CACHE_NAME = 'pt2-clone-v76';
 const PWA_URLS_TO_CACHE = [
   './',
   './pt2-clone.html',
@@ -21,7 +21,6 @@ const PWA_URLS_TO_CACHE = [
   './apple-touch-icon.png',
   './files.html',
   './scales.js',
-  './touchpad.js?v=75',
   './drive.js',
   './index.html'
 ];

@@ -26,7 +26,7 @@ const context = {
 };
 vm.createContext(context);
 const source = fs.readFileSync('src/shell.html','utf8');
-vm.runInContext(source.slice(source.indexOf('var heldKeys = {}'), source.indexOf('/* ---- relative touchpad')), context);
+vm.runInContext(source.slice(source.indexOf('var heldKeys = {}'), source.indexOf('/* ---- joystick')), context);
 function flush() { while (timers.length) timers.shift()(); }
 function codes() { return sent.map(e => `${e.type}:${e.code}`); }
 function reset() { flush(); sent.length = 0; }

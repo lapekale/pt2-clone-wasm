@@ -39,8 +39,8 @@
     controls sideways; screen narrower: tracker full width, controls
     below. The controls just fill the remaining space; nothing else
     is in the layout.
-  - Touchpad: slide to move the pointer relative to its current position.
-    Lift and slide again for longer distances; tap to click.
+  - Joystick: deflection controls pointer speed and direction, with a
+    gentle centre and acceleration near the edge. Tap to click.
   - F1/F2 (octave low/high) and Right Cmd / Right Opt (play song /
     play pattern) are NOT on the overlay — the screenshot has no
     buttons for them; a real keyboard still works.
@@ -184,13 +184,15 @@
   /* joystick zone (right bar bottom) */
   #stick-zone { grid-row: 4 / 8; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; }
   #stick {
-    position: relative; background: transparent;
+    position: relative; background: #6e6e7c;
+    clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
     touch-action: none; -webkit-tap-highlight-color: transparent;
   }
-  #stick::before {
-    content: ''; position: absolute; inset: 0; background: #6e6e7c;
+  #knob {
+    position: absolute; left: 50%; top: 50%; width: 35%; height: 35%;
+    background: #dcdce4;
     clip-path: polygon(29.29% 0, 70.71% 0, 100% 29.29%, 100% 70.71%, 70.71% 100%, 29.29% 100%, 0 70.71%, 0 29.29%);
-    pointer-events: none;
+    transform: translate(-50%, -50%); pointer-events: none;
   }
   /* below mode: canvas on top, bars below filling the rest */
   #app.narrow { display: flex; flex-direction: column; }
@@ -267,7 +269,7 @@
         <button class="btn" data-key="F10">F10</button>
       </div>
       <div class="piano" id="piano-right"></div>
-      <div id="stick-zone"><div id="stick"></div></div>
+      <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
     </div>
   </div>
 </div>
@@ -277,7 +279,6 @@
 <div id="files-overlay" hidden><section id="files-window" role="dialog" aria-modal="true" aria-labelledby="files-title"><div id="files-titlebar"><span id="files-title">Files</span><button id="files-close" type="button" aria-label="Close files">×</button></div><iframe id="files-frame" title="File manager"></iframe></section></div>
 
 <script src="scales.js"></script>
-<script src="touchpad.js?v=75"></script>
 <script type="text/javascript">
 'use strict';
 /* Keep a bounded history even while the log panel is hidden. */
@@ -405,6 +406,7 @@ refreshButton.addEventListener('click', async function () {
   }
 });
 var stickEl = document.getElementById('stick');
+var knobEl = document.getElementById('knob');
 
 /* ---- pt2 logical screen size (SCREEN_W/SCREEN_H in pt2_header.h) ---- */
 var PT2_W = 320, PT2_H = 255;
@@ -751,8 +753,112 @@ function finishTouches(event, trigger) {
 document.addEventListener('touchend', function (event) { finishTouches(event, true); }, { passive:false });
 document.addEventListener('touchcancel', function (event) { finishTouches(event, false); }, { passive:false });
 
-/* ---- relative touchpad ------------------------------------------------ */
-createPT2Touchpad({canvas:canvas, pad:stickEl, width:PT2_W, height:PT2_H, focus:focusCanvas});
+/* ---- joystick ----------------------------------------------------------
+   Deflection eases toward the touch. A gentle linear response keeps
+   the inner area slow, with smooth acceleration near the edge.
+   Sub-pixel movement accumulates between frames. */
+var STICK_SPEED = 6.0, STICK_LERP = 0.35;
+var TAP_MAX_MS = 300, TAP_MAX_TRAVEL = 0.25;
+var cursor = { x: PT2_W / 2, y: PT2_H / 2 };
+var stick = null;
+var smoothed = [0, 0], carry = [0, 0], rafId = 0;
+
+function canvasRect() { return canvas.getBoundingClientRect(); }
+function logicalToClient(x, y) {
+  var r = canvasRect();
+  return { x: r.left + (x / PT2_W) * r.width, y: r.top + (y / PT2_H) * r.height };
+}
+function clientToLogical(cx, cy) {
+  var r = canvasRect();
+  return {
+    x: Math.max(0, Math.min(PT2_W - 1, (cx - r.left) / r.width * PT2_W)),
+    y: Math.max(0, Math.min(PT2_H - 1, (cy - r.top) / r.height * PT2_H))
+  };
+}
+canvas.addEventListener('mousemove', function (e) {
+  var p = clientToLogical(e.clientX, e.clientY);
+  cursor.x = p.x; cursor.y = p.y;
+});
+function dispatchMouse(type, button) {
+  var c = logicalToClient(cursor.x, cursor.y);
+  var init = {
+    clientX: c.x, clientY: c.y, button: button || 0, buttons: type === 'mousedown' ? 1 : 0,
+    bubbles: true, cancelable: true
+  };
+  canvas.dispatchEvent(new MouseEvent(type, init));
+  try { canvas.dispatchEvent(new PointerEvent(type === 'mousemove' ? 'pointermove' : type === 'mousedown' ? 'pointerdown' : 'pointerup', init)); } catch (e) {}
+}
+function stickDeflection(cx, cy) {
+  var r = stickEl.getBoundingClientRect();
+  var rad = r.width / 2;
+  var dx = (cx - (r.left + rad)) / rad, dy = (cy - (r.top + rad)) / rad;
+  var len = Math.hypot(dx, dy);
+  if (len > 1) { dx /= len; dy /= len; }
+  return [dx, dy];
+}
+function stickStep() {
+  if (!stick) { rafId = 0; return; }
+  var target = stick.deflection;
+  smoothed[0] += (target[0] - smoothed[0]) * STICK_LERP;
+  smoothed[1] += (target[1] - smoothed[1]) * STICK_LERP;
+  var mag = Math.hypot(smoothed[0], smoothed[1]);
+  var step = [0, 0];
+  if (mag >= 0.005) {
+    var speed = STICK_SPEED * (0.0625 * mag + 0.9375 * Math.pow(mag, 8));
+    step = [smoothed[0] / mag * speed, smoothed[1] / mag * speed];
+  }
+  var total = [step[0] + carry[0], step[1] + carry[1]];
+  var whole = [Math.trunc(total[0]), Math.trunc(total[1])];
+  carry = [total[0] - whole[0], total[1] - whole[1]];
+  if (whole[0] !== 0 || whole[1] !== 0) {
+    cursor.x = Math.max(0, Math.min(PT2_W - 1, cursor.x + whole[0]));
+    cursor.y = Math.max(0, Math.min(PT2_H - 1, cursor.y + whole[1]));
+    dispatchMouse('mousemove');
+  }
+  var rad = stickEl.getBoundingClientRect().width / 2;
+  knobEl.style.transform = 'translate(-50%, -50%) translate(' +
+    (stick.deflection[0] * rad * 0.6) + 'px,' + (stick.deflection[1] * rad * 0.6) + 'px)';
+  rafId = requestAnimationFrame(stickStep);
+}
+stickEl.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  focusCanvas();
+  if (stick) return;
+  stick = {
+    pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+    startT: performance.now(), maxTravel: 0, deflection: stickDeflection(e.clientX, e.clientY)
+  };
+  smoothed = [0, 0]; carry = [0, 0];
+  try { stickEl.setPointerCapture(e.pointerId); } catch (err) {}
+  dispatchMouse('mousemove');
+  if (!rafId) rafId = requestAnimationFrame(stickStep);
+});
+stickEl.addEventListener('pointermove', function (e) {
+  if (!stick || e.pointerId !== stick.pointerId) return;
+  stick.deflection = stickDeflection(e.clientX, e.clientY);
+  stick.maxTravel = Math.max(stick.maxTravel,
+    Math.hypot(e.clientX - stick.startX, e.clientY - stick.startY));
+});
+function stickEnd(e) {
+  if (!stick || e.pointerId !== stick.pointerId) return;
+  var s = stick; stick = null;
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  smoothed = [0, 0]; carry = [0, 0];
+  knobEl.style.transform = 'translate(-50%, -50%)';
+  var rad = stickEl.getBoundingClientRect().width / 2;
+  var tapped = (performance.now() - s.startT) < TAP_MAX_MS && s.maxTravel < rad * TAP_MAX_TRAVEL;
+  if (tapped) {
+    dispatchMouse('mousemove');
+    setTimeout(function () {
+      dispatchMouse('mousedown', 0);
+      dispatchMouse('mouseup', 0);
+      dispatchMouse('click', 0);
+    }, 50);
+  }
+}
+stickEl.addEventListener('pointerup', stickEnd);
+stickEl.addEventListener('pointercancel', stickEnd);
+stickEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
 /* ---- layout: tracker ratio vs screen ratio decides placement --------
    It is NOT about portrait vs landscape of the screen. Compare the
