@@ -7,7 +7,7 @@
 //
 // No install button or prompt is wired in the UI: the browser (or iOS
 // "Add to Home Screen") offers installation from the manifest on its own.
-const PWA_CACHE_NAME = 'pt2-clone-v97';
+const PWA_CACHE_NAME = 'pt2-clone-v99';
 const PWA_URLS_TO_CACHE = [
   './',
   './pt2-clone.html',
@@ -23,6 +23,7 @@ const PWA_URLS_TO_CACHE = [
   './scales.js',
   './drive.js',
   './large-archives.js',
+  './loop-fit.js',
   './pt2-api.js',
   './pt2-touch-keyboard.js',
   './index.html'

@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
+const context={};vm.createContext(context);vm.runInContext(fs.readFileSync('src/slop/loop-fit.js','utf8'),context);
+const api=context.PT2LoopFit, source=fs.readFileSync('pt2-clone/src/pt2_tables.c','utf8');
+const start=source.indexOf('const int16_t periodTable['), left=source.indexOf('{',start), right=source.indexOf('};',left);
+const table=source.slice(left+1,right).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,'').match(/-?\d+/g).map(Number);
+assert.deepEqual(Array.from(api.periods.flat()),table.slice(0,16*37));
+const fit=api.fit(11698,170,6,1);assert.equal(api.noteName(fit.note),'C-2');assert.equal(fit.finetune,0);assert(Math.abs(fit.error)<0.002);assert.equal(fit.slices.length,15);
+const slow=api.fit(11698,170,3,1);assert(Math.abs(slow.target*2-fit.target)<1e-8);
+assert.throws(()=>api.fit(123,170,6,1),/even sample length/);
+let r=api.resample(16000,27,2,24,65534);assert.equal(r.length,Math.floor((Math.floor(16000*177/214))/2)*2);assert.equal(r.truncated,false);
+r=api.resample(16000,24,0,24,65534);assert(r.unchanged);
+r=api.resample(65534,0,0,35,65534);assert(r.truncated);assert.equal(r.length,65534);
+console.log('Loop calculators: upstream periods, timing, resample formula and limits passed.');

@@ -184,6 +184,12 @@
   .scale-chord { background:#e4d8c7; border-radius:6px; padding:7px 5px; text-align:center; font-size:13px; }
   .scale-chord strong, .scale-chord small { display:block; }
   .scale-chord small { font-size:10px; color:#566270; }
+  .loop-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:8px; }
+  .loop-fields label { display:grid; gap:4px; font-weight:700; min-width:0; }
+  .loop-fields input, .loop-fields select { width:100%; min-width:0; padding:8px; color:#111; background:#ddd; border:2px solid; border-color:#444 #fff #fff #444; font:inherit; }
+  .loop-result { margin-top:12px; line-height:1.55; overflow-wrap:anywhere; }
+  .loop-result code { font-weight:700; }
+  .loop-result ol { margin:8px 0; padding-left:22px; }
   .tempo-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .tempo-fields label { display:grid; gap:4px; font-weight:700; }
   .tempo-fields input { width:100%; min-width:0; padding:8px; color:#111; background:#ddd; border:2px solid; border-color:#444 #fff #fff #444; font:inherit; }
@@ -436,6 +442,29 @@
   </div>
   <div class="help-card"><h3>Extended E commands</h3><div id="extendedHelp" class="effect-list"></div></div>
   <div class="help-card"><h3>Command details</h3><div id="commandDetails"></div></div>
+  <div class="help-card"><h3>Loop fit</h3>
+    <p>Find the closest note and finetune for a loop at a given tempo. Uses PAL, CIA timing and 16 rows per bar.</p>
+    <div class="loop-fields">
+      <label for="loopLength">Sample length (bytes)<input id="loopLength" type="number" inputmode="numeric" min="2" max="131070" step="2" value="11698"></label>
+      <label for="loopBpm">Tempo (BPM)<input id="loopBpm" type="number" inputmode="numeric" min="32" max="255" step="1" value="170"></label>
+      <label for="loopSpeed">Speed (ticks per row)<input id="loopSpeed" type="number" inputmode="numeric" min="1" max="31" step="1" value="6"></label>
+      <label for="loopBars">Loop length<select id="loopBars"><option value="1">1 bar · 16 rows</option><option value="2">2 bars · 32 rows</option><option value="4">4 bars · 64 rows</option></select></label>
+    </div>
+    <p class="hint">Fits the entire sample; a shorter repeat range will have a different duration.</p>
+    <div id="loopResult" class="loop-result" aria-live="polite"></div>
+  </div>
+  <div class="help-card"><h3>Resample a loop</h3>
+    <p>Calculate the sampler settings and new length to make a loop play at the tracker’s tuning note instead of its current note.</p>
+    <div class="loop-fields">
+      <label for="resampleLength">Sample length (bytes)<input id="resampleLength" type="number" inputmode="numeric" min="2" max="131070" step="2" value="16000"></label>
+      <label for="resampleFrom">Current note<select id="resampleFrom"></select></label>
+      <label for="resampleFine">Current finetune<select id="resampleFine"></select></label>
+      <label for="resampleTuning">Tracker tuning note<select id="resampleTuning"></select></label>
+      <label for="resampleLimit">Sample length limit<select id="resampleLimit"><option value="65534">65,534 bytes (default)</option><option value="131070">131,070 bytes</option></select></label>
+    </div>
+    <p class="hint">The tuning note is normally C-3. Change it here only if your tracker uses another tuning tone note from PT.Config.</p>
+    <div id="resampleResult" class="loop-result" aria-live="polite"></div>
+  </div>
 
 </section>
 <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
@@ -482,6 +511,7 @@
 
 <script src="scales.js"></script>
 <script src="large-archives.js"></script>
+<script src="loop-fit.js"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -620,6 +650,41 @@ function updateTempoCalculator() {
 $('tempoBpm').addEventListener('input', updateTempoCalculator);
 $('tempoSpeed').addEventListener('input', updateTempoCalculator);
 updateTempoCalculator();
+
+for (let n=0;n<36;n++) for (const id of ['resampleFrom','resampleTuning']) $(id).add(new Option(PT2LoopFit.noteName(n), n));
+for (let f=-8;f<=7;f++) $('resampleFine').add(new Option((f>0?'+':'')+f, f));
+$('resampleFrom').value='27'; $('resampleTuning').value='24'; $('resampleFine').value='2';
+function updateLoopFit() {
+  const out=$('loopResult');
+  try {
+    const bpm=Number($('loopBpm').value), speed=Number($('loopSpeed').value), bars=Number($('loopBars').value);
+    const r=PT2LoopFit.fit(Number($('loopLength').value),bpm,speed,bars), ft=(r.finetune>0?'+':'')+r.finetune;
+    const f='F'+bpm.toString(16).toUpperCase().padStart(2,'0'), fSpeed='F'+speed.toString(16).toUpperCase().padStart(2,'0');
+    const slices=r.slices.map(x => x===null ? 'out of range' : x===0 ? '900*' : '9'+x.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+    out.className='loop-result';
+    out.innerHTML='<strong>'+PT2LoopFit.noteName(r.note)+' · finetune '+ft+'</strong> (period '+r.period+')<br>'+
+      'Loop: '+r.duration.toFixed(3)+' s · target: '+r.target.toFixed(3)+' s<br>Error: '+(r.error>=0?'+':'')+(r.error*1000).toFixed(1)+' ms per loop<br>'+
+      'Tempo: <code>'+f+'</code> · speed: <code>'+fSpeed+'</code><br>At C-2, finetune 0: about '+r.referenceBytes.toLocaleString()+' bytes for the same duration.<br><br>'+
+      '<strong>16 slices using 9xx</strong><br>Start with a note without 9xx, then use these offsets with a note and sample number:<br><code>'+slices+'</code><br>'+
+      '<span class="hint">Each step is 256 bytes, so slices are approximate. 900 reuses the previous offset; it does not reset it. Offsets above 9FF cannot be represented.</span>';
+  } catch(e) { out.className='loop-result tempo-error'; out.textContent=e.message; }
+}
+function updateResampleCalculator() {
+  const out=$('resampleResult');
+  try {
+    const length=Number($('resampleLength').value), from=Number($('resampleFrom').value), fine=Number($('resampleFine').value), tuning=Number($('resampleTuning').value), limit=Number($('resampleLimit').value);
+    const r=PT2LoopFit.resample(length,from,fine,tuning,limit), f=(fine>0?'+':'')+fine;
+    out.className='loop-result';
+    if (r.unchanged) { out.textContent='These settings produce no length change. PT2 returns without resampling or resetting the finetune.'; return; }
+    if (r.even<2) { out.textContent='The result is too short to resample.'; return; }
+    out.innerHTML='<strong>New length: '+r.length.toLocaleString()+' bytes</strong>'+(r.truncated?' <strong class="tempo-error">— truncated at the selected sample limit</strong>':'')+
+      '<ol><li>Copy the sample to another slot: resampling changes the sample.</li><li>Set sample FINETUNE to '+f+'.</li><li>Make sure the tracker tuning tone note is '+PT2LoopFit.noteName(tuning)+'.</li><li>In Sampler, set the RESAMPLE note to '+PT2LoopFit.noteName(from)+' and press RESAMPLE.</li><li>Play the result at '+PT2LoopFit.noteName(tuning)+'. PT2 resets the sample finetune to 0.</li></ol>'+
+      '<span class="hint">Length = floor('+length+' × '+r.fromPeriod+' ÷ '+r.tuningPeriod+'), rounded down to an even number and limited by the selected maximum.</span>';
+  } catch(e) { out.className='loop-result tempo-error'; out.textContent=e.message; }
+}
+['loopLength','loopBpm','loopSpeed','loopBars'].forEach(id=>$(id).addEventListener('input',updateLoopFit));
+['resampleLength','resampleFrom','resampleFine','resampleTuning','resampleLimit'].forEach(id=>$(id).addEventListener('input',updateResampleCalculator));
+updateLoopFit(); updateResampleCalculator();
 function helpLines(id, entries) {
   const target = $(id);
   for (const [key, description] of entries) {
