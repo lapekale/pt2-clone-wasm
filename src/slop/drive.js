@@ -120,8 +120,8 @@
     const suffix = path.slice(CONFIG.MOUNT.length).split('/').filter(Boolean);
     let parent = 'root';
     for (const name of ['schwember', ...suffix]) {
-      const matches = (await children(parent)).filter(f => f.name === name && f.mimeType === FOLDER);
-      if (matches.length > 1) throw new Error('More than one accessible Drive folder is named ' + name + '. Rename one in Drive.');
+      const matches = (await children(parent)).filter(f => f.name === name);
+      if (matches.length > 1 || (matches.length && matches[0].mimeType !== FOLDER)) throw new Error('Duplicate or conflicting Drive name: ' + name);
       if (!matches.length) {
         if (!create) return null;
         parent = (await createFolder(name, parent)).id;
@@ -195,6 +195,20 @@
       merged.push(item);
     }
     return merged.sort((a,b) => a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1);
+  }
+  async function createRemoteFolder(item) {
+    const transfer = startTransfer('Creating ' + item.name + ' in Drive');
+    try {
+      if (!connected() || !item.isDir || item.driveOnly || item.driveConflict || parentPath(item.key) !== currentDir) throw new Error('Folder is no longer available. Refresh and try again.');
+      if (!(await listCurrentDir()).some(local => local.key === item.key && local.isDir)) throw new Error('Local folder no longer exists');
+      const parent = await folderFor(parentPath(item.key), true);
+      const matches = (await children(parent)).filter(file => file.name === item.name);
+      if (matches.length) throw new Error('That name already exists in Drive. Refresh and try again.');
+      await createFolder(item.name, parent);
+      await refresh();
+      const message = 'Created folder ' + item.name + ' in Drive. Files were not uploaded.';
+      transfer.finish(message); setStatus(message); showFileToast(message);
+    } catch (error) { transfer.fail('Could not create Drive folder: ' + (error.message || error)); failure('Could not create Drive folder', error); }
   }
   async function upload(item) {
     if (item.driveClass === 'newer' && !confirm('The Drive copy is newer. Replace it with the local file?')) return;
@@ -327,5 +341,5 @@
     });
     client.requestAccessToken();
   };
-  window.driveSync = {connected, mergeItems, upload, download, trash};
+  window.driveSync = {connected, mergeItems, createRemoteFolder, upload, download, trash};
 })();

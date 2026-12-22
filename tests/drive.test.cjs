@@ -50,6 +50,7 @@ const context = {console, XMLHttpRequest:MockXHR, URL, URLSearchParams, Response
  document:{createElement:()=>({}),head:{appendChild(){}}},
  $:id=>elements[id], startTransfer:()=>({update(...args){transferEvents.push(['update',...args]);},finish(message){transferEvents.push(['finish',message]);},fail(message){transferEvents.push(['fail',message]);}}), setStatus:msg=>{lastStatus=msg}, CONFIG:{MOUNT:'/schwember'}, MODE_FILE:0o100644,
  getAllEntries:async()=>[...store].map(([key,value])=>({key,value})), readStoredEntry:async key=>store.get(key),
+ listCurrentDir:async()=>[...store].filter(([key])=>key.startsWith(context.currentDir+'/') && !key.slice(context.currentDir.length+1).includes('/')).map(([key,value])=>({key,isDir:(value.mode & 0o170000)===0o040000})), showFileToast:()=>{},
  joinPath:(dir,name)=>dir+'/'+name, parentPath:p=>p.slice(0,p.lastIndexOf('/')), currentDir:'/schwember',
  ensureDirEntry:async()=>{}, putEntry:async(k,v)=>store.set(k,v), refresh:async()=>{}, confirm:()=>true, fetch:fakeFetch,
  google:{accounts:{oauth2:{initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:'test',expires_in:3600})})}}}
@@ -61,6 +62,20 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('src/slop/drive.js','
  let items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
  assert.equal(items[0].driveLabel,'Not in Drive');
  await context.driveSync.upload(items[0]); assert(transferEvents.some(e=>e[0]==='update' && e[1]>0)); assert(transferEvents.some(e=>e[0]==='finish' && /Uploaded/.test(e[1]))); assert.match(lastStatus,/Uploaded/); assert.equal(remote[0].name,'schwember'); assert.equal(remote[1].content,'hello');
+ store.set('/schwember/samples',{mode:0o040755});
+ const localFolder={name:'samples',key:'/schwember/samples',isDir:true};
+ await context.driveSync.createRemoteFolder(localFolder);
+ assert.equal(remote.filter(f=>f.name==='samples' && f.mimeType==='application/vnd.google-apps.folder').length,1);
+ assert.match(lastStatus,/Files were not uploaded/);
+ await context.driveSync.createRemoteFolder(localFolder);
+ assert.equal(remote.filter(f=>f.name==='samples').length,1);
+ assert.match(lastStatus,/already exists/);
+ store.set('/schwember/conflict',{mode:0o040755});
+ remote.push({id:'conflict',name:'conflict',mimeType:'application/octet-stream',parent:remote[0].id});
+ await context.driveSync.createRemoteFolder({name:'conflict',key:'/schwember/conflict',isDir:true});
+ assert.equal(remote.filter(f=>f.name==='conflict').length,1);
+ remote.splice(remote.findIndex(f=>f.id==='conflict'),1);
+ remote.splice(remote.findIndex(f=>f.name==='samples'),1);
  items=await context.driveSync.mergeItems([{name:'a.mod',key:'/schwember/a.mod',isDir:false,timestamp:store.get('/schwember/a.mod').timestamp}],'/schwember');
  assert.equal(items[0].driveClass,'same');
  remote[1].content='older'; remote[1].sha256Checksum=createHash('sha256').update('older').digest('hex'); remote[1].modifiedTime='2026-01-01T00:00:00Z';

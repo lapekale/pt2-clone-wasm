@@ -42,7 +42,7 @@
            white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:0; }
   th { color:var(--dim); font-weight:normal; }
   tr.dir td.name { color:var(--acc); }
-  tr.file td.name { cursor:pointer; }
+  tr.navigable td.name { cursor:pointer; }
   tr:hover td { background:var(--sel); }
   td.name { width:55%; }
   td.size, td.date { width:15%; color:var(--dim); }
@@ -190,6 +190,7 @@
   .loop-result { margin-top:12px; line-height:1.55; overflow-wrap:anywhere; }
   .loop-result code { font-weight:700; }
   .loop-result ol { margin:8px 0; padding-left:22px; }
+  .slice-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:4px 12px; margin:6px 0 10px; }
   .tempo-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .tempo-fields label { display:grid; gap:4px; font-weight:700; }
   .tempo-fields input { width:100%; min-width:0; padding:8px; color:#111; background:#ddd; border:2px solid; border-color:#444 #fff #fff #444; font:inherit; }
@@ -243,7 +244,7 @@
   #panel-files td.size { grid-column:2; text-align:right; }
   #panel-files td.size, #panel-files td.date, #panel-files .audio-rate { color:#53605c; font-size:12px; }
   #panel-files td.date, #panel-files td.ops { grid-column:1 / -1; }
-  #panel-files td.ops { display:grid !important; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; text-align:left; }
+  #panel-files td.ops { display:grid !important; grid-template-columns:repeat(8,minmax(0,1fr)); gap:5px; text-align:left; }
   #panel-files td.ops button { display:flex; align-items:center; justify-content:center; margin:0; min-width:0; height:36px; padding:6px; }
   #panel-files td.ops svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   #panel-files td.ops button:focus-visible { outline:2px solid #8b3f2f; outline-offset:2px; }
@@ -465,6 +466,19 @@
     <p class="hint">The tuning note is normally C-3. Change it here only if your tracker uses another tuning tone note from PT.Config.</p>
     <div id="resampleResult" class="loop-result" aria-live="polite"></div>
   </div>
+  <div class="help-card"><h3>Sample length and tempo</h3>
+    <p>Enter a sample length to find its tempo, or enter a tempo to find the length needed.</p>
+    <div class="loop-fields">
+      <label for="sampleTimingLength">Sample length (bytes)<input id="sampleTimingLength" type="number" inputmode="numeric" min="2" max="131070" step="2" value="11698"></label>
+      <label for="sampleTimingBpm">Tracker tempo (BPM)<input id="sampleTimingBpm" type="number" inputmode="numeric" min="32" max="255" step="1"></label>
+      <label for="sampleTimingNote">Playback note<select id="sampleTimingNote"></select></label>
+      <label for="sampleTimingFine">Sample finetune<select id="sampleTimingFine"></select></label>
+      <label for="sampleTimingSpeed">Speed (ticks per row)<input id="sampleTimingSpeed" type="number" inputmode="numeric" min="1" max="31" step="1" value="6"></label>
+      <label for="sampleTimingBars">Length in bars<input id="sampleTimingBars" type="number" inputmode="numeric" min="1" max="16" step="1" value="1"></label>
+    </div>
+    <p class="hint">Assumes PAL, CIA timing, 16 rows per bar and the whole sample, without pitch effects. Enter the length shown in ProTracker, not the WAV file size.</p>
+    <div id="sampleTimingResult" class="loop-result" aria-live="polite"></div>
+  </div>
 
 </section>
 <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
@@ -651,9 +665,10 @@ $('tempoBpm').addEventListener('input', updateTempoCalculator);
 $('tempoSpeed').addEventListener('input', updateTempoCalculator);
 updateTempoCalculator();
 
-for (let n=0;n<36;n++) for (const id of ['resampleFrom','resampleTuning']) $(id).add(new Option(PT2LoopFit.noteName(n), n));
-for (let f=-8;f<=7;f++) $('resampleFine').add(new Option((f>0?'+':'')+f, f));
+for (let n=0;n<36;n++) for (const id of ['resampleFrom','resampleTuning','sampleTimingNote']) $(id).add(new Option(PT2LoopFit.noteName(n), n));
+for (let f=-8;f<=7;f++) for (const id of ['resampleFine','sampleTimingFine']) $(id).add(new Option((f>0?'+':'')+f, f));
 $('resampleFrom').value='27'; $('resampleTuning').value='24'; $('resampleFine').value='2';
+$('sampleTimingNote').value='12'; $('sampleTimingFine').value='0';
 function updateLoopFit() {
   const out=$('loopResult');
   try {
@@ -685,6 +700,31 @@ function updateResampleCalculator() {
 ['loopLength','loopBpm','loopSpeed','loopBars'].forEach(id=>$(id).addEventListener('input',updateLoopFit));
 ['resampleLength','resampleFrom','resampleFine','resampleTuning','resampleLimit'].forEach(id=>$(id).addEventListener('input',updateResampleCalculator));
 updateLoopFit(); updateResampleCalculator();
+let sampleTimingSource='length';
+function updateSampleTiming() {
+  const out=$('sampleTimingResult');
+  try {
+    const note=Number($('sampleTimingNote').value), fine=Number($('sampleTimingFine').value), speed=Number($('sampleTimingSpeed').value), bars=Number($('sampleTimingBars').value);
+    if (!$('sampleTimingSpeed').value || !$('sampleTimingBars').value) throw new Error('Enter speed and number of bars.');
+    if (sampleTimingSource==='tempo') {
+      if (!$('sampleTimingBpm').value) throw new Error('Enter a tempo.');
+      const needed=PT2LoopFit.lengthForTempo(Number($('sampleTimingBpm').value),note,fine,speed,bars);
+      if (needed.length<2 || needed.length>131070) { out.className='loop-result tempo-error'; out.textContent='Required length: '+needed.length.toLocaleString()+' bytes. This is outside the tracker’s 2–131,070-byte limit.'; return; }
+      $('sampleTimingLength').value=needed.length;
+    }
+    if (!$('sampleTimingLength').value) throw new Error('Enter a sample length.');
+    const length=Number($('sampleTimingLength').value), r=PT2LoopFit.sampleTiming(length,note,fine,speed,bars), rounded=Math.round(r.bpm);
+    if (sampleTimingSource==='length') $('sampleTimingBpm').value=rounded>=32 && rounded<=255 ? rounded : '';
+    const command=rounded>=32 && rounded<=255 ? 'F'+rounded.toString(16).toUpperCase().padStart(2,'0') : 'outside F20–FFF range';
+    const slices=r.slices.map(s=>'<span>'+(s.index+1)+': <code>'+(s.index===0 ? 'start' : s.command || 'unavailable')+'</code>'+(s.index===0 ? '' : ' · '+s.byte.toLocaleString()+' B')+'</span>').join('');
+    out.className='loop-result';
+    out.innerHTML='<strong>'+r.duration.toFixed(3)+' s · approximately '+r.bpm.toFixed(2)+' BPM</strong><br>Nearest tracker tempo: <code>'+command+'</code><br>Playback rate: '+r.rate.toFixed(1)+' Hz · period '+r.period+'<br><br><strong>16 equal slices</strong><div class="slice-grid">'+slices+'</div><span class="hint">Slice 1 starts with a note and no 9xx. Other offsets are rounded to 256-byte steps; unavailable means 9xx cannot address that position. 900 repeats the previous offset. Play each slice with a note and sample number; stop or retrigger it at the next slice.</span><p class="hint">Duration = sample length ÷ playback rate. Approximate BPM = '+bars+' × 16 rows × '+speed+' ticks × 2.5 ÷ duration. Tracker tempo is an integer; byte rounding and CIA timing can cause slight differences.</p>';
+  } catch(e) { out.className='loop-result tempo-error'; out.textContent=e.message; }
+}
+$('sampleTimingLength').addEventListener('input',()=>{sampleTimingSource='length';updateSampleTiming();});
+$('sampleTimingBpm').addEventListener('input',()=>{sampleTimingSource='tempo';updateSampleTiming();});
+['sampleTimingNote','sampleTimingFine','sampleTimingSpeed','sampleTimingBars'].forEach(id=>$(id).addEventListener('input',updateSampleTiming));
+updateSampleTiming();
 function helpLines(id, entries) {
   const target = $(id);
   for (const [key, description] of entries) {
@@ -1246,7 +1286,7 @@ function renderList(items) {
   // ".." row, unless already at the mount root.
   if (archive || currentDir !== CONFIG.MOUNT) {
     const tr = document.createElement('tr');
-    tr.className = 'dir';
+    tr.className = 'dir navigable';
     tr.innerHTML = `<td class="name"><span class="file-heading">${fileTypeIcon({name:"..",isDir:true})}<span class="file-label">../</span></span></td><td></td><td></td><td></td>`;
     tr.onclick = () => { if (archive) leaveArchiveLevel(); else { currentDir = parentPath(currentDir); refresh(); } };
     tbody.appendChild(tr);
@@ -1294,6 +1334,12 @@ function renderList(items) {
     }
     if (!archive && !item.driveOnly && !item.unsavedOnly) ops.append(renameBtn, moveBtn);
     if (!archive && !item.unsavedOnly && (!item.driveOnly || (item.drive && !item.driveConflict))) ops.append(delBtn);
+    if (!archive && !item.isDir && !item.driveOnly && !item.unsavedOnly) {
+      const download = document.createElement('button');
+      setActionIcon(download, 'download', 'Download to device: ' + item.name);
+      download.onclick = e => { e.stopPropagation(); downloadFile(item.key); };
+      ops.append(download);
+    }
     if (item.audio && !item.driveOnly) {
       const playBtn = document.createElement('button');
       setActionIcon(playBtn, 'play', 'Play ' + item.name);
@@ -1304,27 +1350,33 @@ function renderList(items) {
       audioBtn.onclick = (e) => { e.stopPropagation(); openAudioTools(item); };
       ops.append(audioBtn);
     }
+    if (!archive && window.driveSync && driveSync.connected() && item.isDir && !item.driveOnly) {
+      const create = document.createElement('button');
+      create.textContent = item.drive ? 'In Drive' : 'Create in Drive';
+      create.title = item.drive ? 'Folder exists in Drive; its contents may not be uploaded' : 'Create an empty folder in Drive';
+      create.setAttribute('aria-label', create.title + ': ' + item.name);
+      create.style.gridColumn = 'span 2';
+      create.disabled = !!item.drive || !!item.driveConflict || !!item.unsavedOnly;
+      create.onclick = e => { e.stopPropagation(); driveSync.createRemoteFolder(item); };
+      ops.append(create);
+    }
     if (!archive && window.driveSync && driveSync.connected() && !item.isDir) {
       const up = document.createElement('button');
       setActionIcon(up, 'upload', (item.drive ? 'Update in Drive: ' : 'Upload to Drive: ') + item.name);
       up.disabled = !!item.driveOnly || !!item.driveConflict || !!item.unsavedOnly;
       up.onclick = (e) => { e.stopPropagation(); driveSync.upload(item); };
       const down = document.createElement('button');
-      setActionIcon(down, 'download', 'Download from Drive: ' + item.name);
+      setActionIcon(down, 'driveDownload', 'Download from Drive: ' + item.name);
       down.disabled = !item.drive || !!item.driveConflict;
       down.onclick = (e) => { e.stopPropagation(); driveSync.download(item); };
       ops.append(up, down);
     }
     if (item.isDir) {
+      tr.classList.add('navigable');
       tr.onclick = (event) => { if (event.target.closest('.file-time')) return; if (archive) archiveDir = item.key; else currentDir = item.key; refresh(); };
     } else {
       if (archive) { tr.title = 'Use the extract button to copy this file out of the ZIP'; }
-      else if (fileType(item) === 'ini' && !item.driveOnly && !item.unsavedOnly) { tr.onclick = () => openNotepad(item); tr.title = 'Open in Notepad'; }
-      else if (fileType(item) === 'zip' && !item.driveOnly && !item.unsavedOnly) { tr.onclick = () => openArchive(item); tr.title = 'Browse ZIP archive'; }
-      else if (!item.driveOnly && !item.unsavedOnly) {
-        tr.onclick = (event) => { if (!event.target.closest('.file-time')) downloadFile(item.key); };
-        tr.title = 'Click to download local file';
-      }
+      else if (fileType(item) === 'zip' && !item.driveOnly && !item.unsavedOnly) { tr.classList.add('navigable'); tr.onclick = () => openArchive(item); tr.title = 'Browse ZIP archive'; }
     }
     tbody.appendChild(tr);
   }
@@ -1348,7 +1400,8 @@ const actionIcons = {
   stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
   convert:'<path d="M3 8h14l-3-3M17 8l-3 3M21 16H7l3-3M7 16l3 3"/>',
   upload:'<path d="M12 16V4M8 8l4-4 4 4M4 16v4h16v-4"/>',
-  download:'<path d="M12 4v12M8 12l4 4 4-4M4 16v4h16v-4"/>'
+  download:'<path d="M12 4v12M8 12l4 4 4-4M4 16v4h16v-4"/>',
+  driveDownload:'<path d="M7 16a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.5-1 4.5 4.5 0 0 1 .9 9M12 11v10m-3-3 3 3 3-3"/>'
 };
 function setActionIcon(button, icon, label) {
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + actionIcons[icon] + '</svg>';

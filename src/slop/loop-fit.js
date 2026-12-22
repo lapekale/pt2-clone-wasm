@@ -27,5 +27,24 @@ function resample(length,from,finetune,tuning,maxLength) {
   const raw=Math.floor(length*fromPeriod/tuningPeriod), even=raw-(raw%2);
   return {fromPeriod,tuningPeriod,raw,even,length:Math.min(even,maxLength),truncated:even>maxLength,unchanged:raw===length};
 }
-root.PT2LoopFit={periods:PERIODS,finetunes:FT,noteName,fit,resample};
+function sampleTiming(length,note,finetune,speed,bars) {
+  const s=FT.indexOf(finetune);
+  if (!validLength(length) || !Number.isInteger(note) || note<0 || note>=36 || s<0 || !Number.isInteger(speed) || speed<1 || speed>31 || !Number.isInteger(bars) || bars<1 || bars>16) throw new Error('Enter an even length from 2 to 131,070 bytes, speed 1–31 and 1–16 bars.');
+  const period=PERIODS[s][note], rate=CLOCK/period, duration=length/rate;
+  const bpm=bars*16*speed*2.5/duration;
+  const slices=Array.from({length:16},(_,i)=>{
+    if (i===0) return {index:i,byte:0,command:null};
+    const step=Math.round(i*length/(16*256));
+    return {index:i,byte:step*256,command:step>0 && step<=255 && step*256<length ? '9'+step.toString(16).toUpperCase().padStart(2,'0') : null};
+  });
+  return {period,rate,duration,bpm,slices};
+}
+function lengthForTempo(bpm,note,finetune,speed,bars) {
+  const s=FT.indexOf(finetune);
+  if (!Number.isInteger(bpm) || bpm<32 || bpm>255 || !Number.isInteger(note) || note<0 || note>=36 || s<0 || !Number.isInteger(speed) || speed<1 || speed>31 || !Number.isInteger(bars) || bars<1 || bars>16) throw new Error('Enter a whole-number BPM 32–255, speed 1–31 and 1–16 bars.');
+  const tick=(Math.floor(1773447/bpm)+1)/(28375160/40);
+  const length=Math.round((bars*16*speed*tick*CLOCK/PERIODS[s][note])/2)*2;
+  return {length,duration:bars*16*speed*tick};
+}
+root.PT2LoopFit={periods:PERIODS,finetunes:FT,noteName,fit,resample,sampleTiming,lengthForTempo};
 })(globalThis);
